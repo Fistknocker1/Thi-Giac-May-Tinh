@@ -1,0 +1,150 @@
+"""Điều phối toàn bộ luồng: Tin nhắn -> kiểm tra -> AI phân tích -> truy vấn CSDL -> AI diễn đạt -> trả lời."""
+from __future__ import annotations
+
+import logging
+import re
+import time
+
+from . import llm
+from .config import Settings, get_settings
+from .db import connect, get_meta, list_brands
+from .guard import check_message
+from .llm import LLMError
+from .search import (USE_CASE_RULES, SearchResult, describe_filters, has_constraints,
+                     normalize_intent, run_intent)
+
+log = logging.getLogger("chatbot.pipeline")
+
+MSG_EMPTY = "Bạn hãy nhập câu hỏi về laptop nhé."
+MSG_BLOCKED = ("Mình không thể chia sẻ thông tin cấu hình nội bộ hay khóa truy cập của hệ thống. "
+               "Nếu bạn cần chọn laptop, hãy cho mình biết ngân sách và nhu cầu sử dụng nhé.")
+MSG_OUT_OF_SCOPE = ("Mình là trợ lý tư vấn laptop nên chưa thể trả lời câu hỏi này. Bạn có thể hỏi mình về "
+                    "thông số, giá tham khảo, so sánh hoặc gợi ý laptop theo ngân sách và nhu cầu nhé.")
+MSG_CLARIFY = ("Bạn cho mình biết thêm ngân sách và nhu cầu sử dụng chính (học tập, lập trình, đồ họa, "
+               "chơi game...) để mình gợi ý chính xác hơn nhé?")
+
+
+def fmt_ngay(d: str | None) -> str | None:
+    """'2026-12-01' -> '01/12/2026' (giữ nguyên nếu không đúng định dạng)."""
+    m = re.fullmatch(r"(\d{4})-(\d{2})-(\d{2})", d or "")
+    return f"{m[3]}/{m[2]}/{m[1]}" if m else d
+
+
+def cau_gia(d: str | None) -> str:
+    return f"giá tham khảo tại ngày {fmt_ngay(d)}" if d else "giá tham khảo (chưa ghi nhận ngày thu thập)"
+
+
+def clean_message(message: str, max_chars: int) -> str:
+    message = re.sub(r"[\x00-\x08\x0b-\x1f\x7f]", " ", message or "")   # bỏ ký tự điều khiển
+    return re.sub(r"\s+", " ", message).strip()[:max_chars]
+
+
+def _simple(kind: str, text: str, meta: dict | None = None) -> dict:
+    meta = meta or {}
+    return {"reply": text, "intent": kind, "results": [], "tong_so_phu_hop": None,
+            "nguon": meta.get("nguon"), "ngay_thu_thap": meta.get("ngay_thu_thap")}
+
+
+def _no_result_message(it, res: SearchResult) -> str:
+    notes = " ".join(res.notes)
+    if it.model_keywords:
+        names = ", ".join(f'"{k}"' for k in it.model_keywords)
+        return (f"Mình không tìm thấy {names} trong cơ sở dữ liệu nên không có thông tin để cung cấp "
+                "(mình không đoán số liệu). Bạn thử hỏi model khác hoặc cho mình biết ngân sách và nhu cầu "
+                "để mình gợi ý nhé.")
+    extra = f" {notes}" if notes else ""
+    return (f"Mình không tìm thấy laptop nào trong cơ sở dữ liệu khớp với yêu cầu ({describe_filters(it)}).{extra} "
+            "Bạn thử nới bớt điều kiện (ví dụ tăng ngân sách hoặc giảm RAM) nhé.")
+
+
+def build_payload(it, res: SearchResult, meta: dict) -> dict:
+    notes = list(res.notes)
+    for u in it.unsupported:
+        notes.append(f"Khách hỏi về '{u}' nhưng CSDL chưa có thông tin này.")
+    loai = {"search": "tim_kiem", "compare": "so_sanh", "stats": "thong_ke"}.get(it.intent, "tim_kiem")
+    return {
+        "loai": loai,
+        "bo_loc_da_ap_dung": describe_filters(it),
+        "quy_tac_nhu_cau": ({it.use_case: USE_CASE_RULES[it.use_case]["mo_ta"]} if it.use_case else None),
+        "tong_so_may_phu_hop": res.total,
+        "tong_so_model": res.total_models,
+        "so_dong_hien_thi": len(res.rows),
+        "khop_gan_dung": res.fuzzy,
+        "ghi_chu": notes,
+        "ket_qua": res.rows,
+        "nguon": meta.get("nguon"),
+        "cau_nhac_gia": cau_gia(meta.get("ngay_thu_thap")),
+    }
+
+
+def render_plain(payload: dict) -> str:
+    """Câu trả lời dựng bằng code (không dùng AI). Dùng cho chế độ mock và khi AI bị lỗi."""
+    lines = []
+    if payload["loai"] == "thong_ke":
+        lines.append("Số mẫu theo hãng (" + payload["bo_loc_da_ap_dung"] + "):")
+        lines += [f"- {r['hang']}: {r['so_mau']} mẫu" for r in payload["ket_qua"]]
+        return "\n".join(lines)
+    if payload["khop_gan_dung"]:
+        lines.append("Không có đúng model bạn hỏi; đây là các model gần giống nhất trong dữ liệu:")
+    elif payload["loai"] == "tim_kiem" and payload["tong_so_may_phu_hop"]:
+        lines.append(f"Có {payload['tong_so_may_phu_hop']} cấu hình phù hợp ({payload['bo_loc_da_ap_dung']}). "
+                     f"Đây là {payload['so_dong_hien_thi']} máy tiêu biểu:")
+    for r in payload["ket_qua"]:
+        kg = f"{r['can_nang_kg']} kg" if r["can_nang_kg"] else "chưa có dữ liệu cân nặng"
+        tag = f"[{r['yeu_cau']}] " if r.get("yeu_cau") else ""
+        lines.append(f"- {tag}{r['ten_model']}: CPU {r['cpu']}, RAM {r['ram_gb']}GB, "
+                     f"{r['o_cung'] or 'chưa có dữ liệu ổ cứng'}, {kg}, giá {r['gia_hien_thi']}")
+    lines += [f"Lưu ý: {n}" for n in payload["ghi_chu"]]
+    if payload["quy_tac_nhu_cau"]:
+        (uc, mo_ta), = payload["quy_tac_nhu_cau"].items()
+        lines.append(f"Quy tắc chọn máy cho nhu cầu '{uc}': {mo_ta}.")
+    lines.append(f"Lưu ý: đây là {payload['cau_nhac_gia']}.")
+    return "\n".join(lines)
+
+
+def handle_chat(message: str, history: list[dict], settings: Settings | None = None) -> dict:
+    settings = settings or get_settings()
+    t0 = time.perf_counter()
+    message = clean_message(message, settings.max_message_chars)
+    if not message:
+        return _simple("invalid", MSG_EMPTY)
+
+    why = check_message(message)
+    if why:
+        log.warning("Chặn tin nhắn (%s)", why)
+        return _simple("blocked", MSG_BLOCKED)
+
+    con = connect(settings.db_path)
+    try:
+        brands, meta = list_brands(con), get_meta(con)
+        raw = llm.parse_intent(message, history, brands, settings, con)
+        it = normalize_intent(raw, brands)
+
+        if it.intent == "out_of_scope":
+            return _simple("out_of_scope", MSG_OUT_OF_SCOPE, meta)
+        if it.intent == "clarify" or (it.intent == "search" and not has_constraints(it)):
+            return _simple("clarify", it.clarify_question or MSG_CLARIFY, meta)
+
+        res = run_intent(con, it)
+    finally:
+        con.close()
+
+    if not res.rows:
+        reply = _no_result_message(it, res)
+        kind = "no_result"
+    else:
+        kind = it.intent
+        payload = build_payload(it, res, meta)
+        try:
+            reply = render_plain(payload) if settings.llm_mode == "mock" else llm.compose_answer(message, payload, settings)
+        except LLMError:
+            log.warning("Diễn đạt bằng AI lỗi, dùng câu trả lời dựng sẵn")
+            reply = render_plain(payload)
+
+    log.info("intent=%s filters=[%s] rows=%d total=%s %.0fms", kind, describe_filters(it),
+             len(res.rows), res.total, (time.perf_counter() - t0) * 1000)
+    out = {"reply": reply, "intent": kind, "results": res.rows, "tong_so_phu_hop": res.total,
+           "nguon": meta.get("nguon"), "ngay_thu_thap": meta.get("ngay_thu_thap")}
+    if settings.debug:
+        out["debug_intent"] = vars(it)
+    return out

@@ -1,0 +1,91 @@
+"""Lớp API (FastAPI). Chạy: uvicorn app.main:app --reload  ->  mở http://127.0.0.1:8000/docs"""
+from __future__ import annotations
+
+import logging
+import uuid
+from contextlib import asynccontextmanager
+
+from fastapi import FastAPI, HTTPException
+from fastapi.middleware.cors import CORSMiddleware
+from pydantic import BaseModel, Field
+
+from .config import get_settings
+from .db import connect, get_meta
+from .llm import LLMError
+from .pipeline import clean_message, handle_chat
+from .sessions import SessionStore
+
+logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
+log = logging.getLogger("chatbot.api")
+
+settings = get_settings()
+sessions = SessionStore()
+
+
+@asynccontextmanager
+async def lifespan(_: FastAPI):
+    con = connect(settings.db_path)          # lỗi rõ ràng ngay lúc khởi động nếu chưa có laptop.db
+    meta = get_meta(con)
+    con.close()
+    log.info("CSDL: %s laptop | chế độ AI: %s | mô hình: %s",
+             meta["so_laptop"], settings.llm_mode, settings.openai_model)
+    if settings.llm_mode == "mock":
+        log.warning("Đang chạy chế độ MOCK (không gọi AI thật). Điền OPENAI_API_KEY vào .env để dùng AI thật.")
+    yield
+
+
+app = FastAPI(title="Chatbot tư vấn laptop", version="0.1.0", lifespan=lifespan)
+
+if settings.cors_origins:
+    app.add_middleware(CORSMiddleware, allow_origins=list(settings.cors_origins),
+                       allow_methods=["GET", "POST"], allow_headers=["Content-Type"])
+
+
+class ChatRequest(BaseModel):
+    message: str = Field(..., min_length=1, max_length=settings.max_message_chars)
+    session_id: str | None = Field(default=None, pattern=r"^[A-Za-z0-9_-]{8,64}$")
+
+
+class ChatResponse(BaseModel):
+    session_id: str
+    reply: str
+    intent: str
+    results: list[dict] = []
+    tong_so_phu_hop: int | None = None
+    nguon: str | None = None
+    ngay_thu_thap: str | None = None
+
+
+@app.get("/health")
+def health():
+    con = connect(settings.db_path)
+    try:
+        meta = get_meta(con)
+    finally:
+        con.close()
+    return {"status": "ok", "llm_mode": settings.llm_mode, "so_laptop": meta["so_laptop"]}
+
+
+@app.post("/chat", response_model=ChatResponse)
+def chat(req: ChatRequest):
+    # `def` (không async) để FastAPI chạy trong thread riêng: gọi AI/CSDL là việc chặn (blocking)
+    if not clean_message(req.message, settings.max_message_chars):
+        raise HTTPException(status_code=422, detail="Tin nhắn không được để trống.")
+    sid = req.session_id or uuid.uuid4().hex
+    history = sessions.get(sid)
+    try:
+        result = handle_chat(req.message, history, settings)
+    except LLMError as exc:
+        raise HTTPException(status_code=503, detail=str(exc))
+    except Exception:  # noqa: BLE001 - không lộ chi tiết lỗi nội bộ ra ngoài
+        log.exception("Lỗi không mong đợi khi xử lý /chat")
+        raise HTTPException(status_code=500, detail="Có lỗi xảy ra phía máy chủ. Vui lòng thử lại.")
+    sessions.append(sid, "user", req.message)
+    sessions.append(sid, "assistant", result["reply"])
+    return ChatResponse(session_id=sid, **{k: result[k] for k in
+                        ("reply", "intent", "results", "tong_so_phu_hop", "nguon", "ngay_thu_thap")})
+
+
+@app.get("/history/{session_id}")
+def history(session_id: str):
+    return {"session_id": session_id, "messages": sessions.get(session_id)}

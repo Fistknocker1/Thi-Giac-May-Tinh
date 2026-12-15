@@ -1,0 +1,379 @@
+"""Lớp TRUY VẤN: biến 'ý định' (do AI phân tích) thành SQL có tham số rồi chạy trên CSDL.
+
+Nguyên tắc an toàn:
+  * AI KHÔNG BAO GIỜ viết SQL. AI chỉ trả về JSON; mọi giá trị đều bị kiểm tra lại ở đây.
+  * Tên cột/ chiều sắp xếp chỉ lấy từ danh sách trắng (whitelist) trong code.
+  * Mọi giá trị người dùng đi vào SQL qua dấu '?' (tham số), không nối chuỗi.
+"""
+from __future__ import annotations
+
+import re
+import sqlite3
+from dataclasses import dataclass, field
+
+INTENTS = {"search", "compare", "stats", "out_of_scope", "clarify"}
+
+# Quy tắc gán nhãn "nhu cầu phù hợp" - dựa trên thông số để kiểm chứng được (theo proposal mục 7).
+# NHÓM NÊN TỰ ĐIỀU CHỈNH các ngưỡng này và giải thích được vì sao chọn.
+USE_CASE_RULES = {
+    "lap_trinh": {"mo_ta": "RAM từ 16GB và SSD từ 512GB", "sql": "l.ram_gb >= 16 AND l.ssd_gb >= 512"},
+    "gaming": {"mo_ta": "có card đồ họa rời và RAM từ 16GB", "sql": "l.gpu_roi = 1 AND l.ram_gb >= 16"},
+    "do_hoa": {
+        "mo_ta": "RAM từ 16GB và (màn hình độ phân giải ngang từ 2560px hoặc có card đồ họa rời)",
+        "sql": "l.ram_gb >= 16 AND (l.x_res >= 2560 OR l.gpu_roi = 1)",
+    },
+    "van_phong": {"mo_ta": "RAM từ 8GB và SSD từ 256GB", "sql": "l.ram_gb >= 8 AND l.ssd_gb >= 256"},
+    "mong_nhe": {"mo_ta": "nặng không quá 1,5 kg và RAM từ 8GB",
+                 "sql": "l.can_nang_kg IS NOT NULL AND l.can_nang_kg <= 1.5 AND l.ram_gb >= 8"},
+}
+
+SORT_COLUMNS = {"gia": "l.gia_vnd", "can_nang": "l.can_nang_kg", "ram": "l.ram_gb"}
+OS_MAP = {"windows": "Windows", "macos": "macOS", "mac": "macOS", "chrome os": "Chrome OS", "chromeos": "Chrome OS"}
+FUZZY_STOP_TOKENS = {"laptop", "máy", "may", "tính", "chiếc", "dòng", "the", "series"}
+
+SELECT_COLS = """l.id, h.ten_hang AS hang, l.ten_model, l.cpu, l.gpu, l.gpu_roi, l.ram_gb, l.ssd_gb,
+    l.hdd_gb, l.loai_luu_tru, l.man_hinh_inch, l.do_phan_giai, l.cam_ung, l.he_dieu_hanh,
+    l.can_nang_kg, l.gia_vnd"""
+FROM_JOIN = "FROM laptop AS l JOIN hang AS h ON h.id = l.hang_id"
+
+
+# ------------------------------------------------------------------ Ý ĐỊNH
+@dataclass
+class Intent:
+    intent: str = "search"
+    hang: list = field(default_factory=list)
+    unknown_brands: list = field(default_factory=list)
+    model_keywords: list = field(default_factory=list)
+    gia_min: int | None = None
+    gia_max: int | None = None
+    ram_min: int | None = None
+    ssd_min_gb: int | None = None
+    inch_min: float | None = None
+    inch_max: float | None = None
+    can_nang_max: float | None = None
+    gpu_roi: bool | None = None
+    cam_ung: bool | None = None
+    he_dieu_hanh: str | None = None
+    cpu_keyword: str | None = None
+    use_case: str | None = None
+    sort_by: str | None = None
+    sort_dir: str = "asc"
+    limit: int = 5
+    unsupported: list = field(default_factory=list)
+    clarify_question: str | None = None
+
+
+def _num(x, lo, hi, as_int=False):
+    """Chỉ nhận số hợp lệ trong khoảng [lo, hi]; còn lại bỏ (None)."""
+    if isinstance(x, bool) or not isinstance(x, (int, float)):
+        return None
+    if x != x or x < lo or x > hi:
+        return None
+    return int(round(x)) if as_int else float(x)
+
+
+def _clean_text(s, max_len):
+    if not isinstance(s, str):
+        return None
+    s = re.sub(r"\s+", " ", s).strip(" \"'.,;:!?()[]")
+    return s[:max_len] if s else None
+
+
+def _clean_sentence(s, max_len):
+    """Làm sạch câu văn: gộp khoảng trắng, giữ nguyên dấu câu (khác _clean_text dùng cho từ khóa)."""
+    if not isinstance(s, str):
+        return None
+    s = re.sub(r"\s+", " ", s).strip()
+    return s[:max_len] if s else None
+
+
+def normalize_intent(raw: dict, brands: list[str]) -> Intent:
+    """Kiểm tra & làm sạch JSON do AI trả về. Giá trị lạ -> bỏ, không bao giờ tin tuyệt đối."""
+    raw = raw if isinstance(raw, dict) else {}
+    it = Intent()
+    it.intent = raw.get("intent") if raw.get("intent") in INTENTS else "out_of_scope"
+
+    by_lower = {b.lower(): b for b in brands}
+    for name in (raw.get("hang") or [])[:6]:
+        key = _clean_text(name, 40)
+        if not key:
+            continue
+        if key.lower() in by_lower:
+            if by_lower[key.lower()] not in it.hang:
+                it.hang.append(by_lower[key.lower()])
+        else:
+            it.unknown_brands.append(key)
+
+    for kw in (raw.get("model_keywords") or [])[:3]:
+        kw = _clean_text(kw, 80)
+        if kw:
+            it.model_keywords.append(kw)
+
+    it.gia_min = _num(raw.get("gia_min"), 0, 1_000_000_000, as_int=True)
+    it.gia_max = _num(raw.get("gia_max"), 1, 1_000_000_000, as_int=True)
+    if it.gia_min is not None and it.gia_max is not None and it.gia_min > it.gia_max:
+        it.gia_min, it.gia_max = it.gia_max, it.gia_min
+    it.ram_min = _num(raw.get("ram_min"), 1, 1024, as_int=True)
+    it.ssd_min_gb = _num(raw.get("ssd_min_gb"), 1, 100_000, as_int=True)
+    it.inch_min = _num(raw.get("inch_min"), 5, 25)
+    it.inch_max = _num(raw.get("inch_max"), 5, 25)
+    if it.inch_min is not None and it.inch_max is not None:
+        if it.inch_min > it.inch_max:
+            it.inch_min, it.inch_max = it.inch_max, it.inch_min
+        if it.inch_min == it.inch_max:  # "14 inch" -> chấp nhận 13.7-14.3
+            it.inch_min, it.inch_max = round(it.inch_min - 0.3, 2), round(it.inch_max + 0.3, 2)
+    it.can_nang_max = _num(raw.get("can_nang_max"), 0.1, 20)
+    it.gpu_roi = raw.get("gpu_roi") if isinstance(raw.get("gpu_roi"), bool) else None
+    it.cam_ung = raw.get("cam_ung") if isinstance(raw.get("cam_ung"), bool) else None
+
+    hdh = _clean_text(raw.get("he_dieu_hanh"), 20)
+    it.he_dieu_hanh = OS_MAP.get(hdh.lower()) if hdh else None
+    it.cpu_keyword = _clean_text(raw.get("cpu_keyword"), 40)
+    it.use_case = raw.get("use_case") if raw.get("use_case") in USE_CASE_RULES else None
+    it.sort_by = raw.get("sort_by") if raw.get("sort_by") in SORT_COLUMNS else None
+    it.sort_dir = "desc" if raw.get("sort_dir") == "desc" else "asc"
+    lim = _num(raw.get("limit"), 1, 10, as_int=True)
+    it.limit = lim or 5
+
+    for u in (raw.get("unsupported") or [])[:5]:
+        u = _clean_text(u, 40)
+        if u:
+            it.unsupported.append(u)
+    it.clarify_question = _clean_sentence(raw.get("clarify_question"), 300)
+    return it
+
+
+def has_constraints(it: Intent) -> bool:
+    return bool(
+        it.hang or it.unknown_brands or it.model_keywords or it.use_case or it.cpu_keyword
+        or it.he_dieu_hanh or any(v is not None for v in (
+            it.gia_min, it.gia_max, it.ram_min, it.ssd_min_gb, it.inch_min, it.inch_max,
+            it.can_nang_max, it.gpu_roi, it.cam_ung))
+    )
+
+
+# ------------------------------------------------------------------ MÔ TẢ BỘ LỌC (tiếng Việt)
+def _trieu(v: int) -> str:
+    x = v / 1_000_000
+    return f"{int(x)} triệu" if x == int(x) else f"{x:.1f}".replace(".", ",") + " triệu"
+
+
+def fmt_gia(v) -> str | None:
+    return None if v is None else f"{int(v):,}".replace(",", ".") + "đ"
+
+
+def describe_filters(it: Intent) -> str:
+    p = []
+    if it.model_keywords:
+        p.append("model: " + ", ".join(it.model_keywords))
+    if it.hang:
+        p.append("hãng " + " hoặc ".join(it.hang))
+    if it.unknown_brands:
+        p.append("hãng " + ", ".join(it.unknown_brands))
+    if it.gia_min is not None and it.gia_max is not None:
+        p.append(f"giá từ {_trieu(it.gia_min)} đến {_trieu(it.gia_max)}")
+    elif it.gia_max is not None:
+        p.append(f"giá dưới {_trieu(it.gia_max)}")
+    elif it.gia_min is not None:
+        p.append(f"giá từ {_trieu(it.gia_min)} trở lên")
+    if it.ram_min:
+        p.append(f"RAM từ {it.ram_min}GB")
+    if it.ssd_min_gb:
+        p.append(f"SSD từ {it.ssd_min_gb}GB")
+    if it.inch_min is not None or it.inch_max is not None:
+        p.append(f"màn hình {it.inch_min or ''}-{it.inch_max or ''} inch".replace("--", "-"))
+    if it.can_nang_max is not None:
+        p.append(f"nặng dưới {str(it.can_nang_max).replace('.', ',')} kg")
+    if it.gpu_roi is not None:
+        p.append("có card đồ họa rời" if it.gpu_roi else "không có card rời")
+    if it.cam_ung is not None:
+        p.append("có cảm ứng" if it.cam_ung else "không cảm ứng")
+    if it.he_dieu_hanh:
+        p.append(f"hệ điều hành {it.he_dieu_hanh}")
+    if it.cpu_keyword:
+        p.append(f"CPU chứa '{it.cpu_keyword}'")
+    if it.use_case:
+        p.append(f"nhu cầu {it.use_case} ({USE_CASE_RULES[it.use_case]['mo_ta']})")
+    return ", ".join(p) if p else "không có điều kiện cụ thể"
+
+
+# ------------------------------------------------------------------ XÂY SQL
+def _like(s: str) -> str:
+    return "%" + s.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
+
+
+def _filter_clauses(it: Intent):
+    where, params = [], []
+    if it.hang:
+        where.append("h.ten_hang IN (%s)" % ",".join("?" * len(it.hang)))
+        params += it.hang
+    if it.gia_min is not None:
+        where.append("l.gia_vnd >= ?"); params.append(it.gia_min)
+    if it.gia_max is not None:
+        where.append("l.gia_vnd <= ?"); params.append(it.gia_max)
+    if it.ram_min is not None:
+        where.append("l.ram_gb >= ?"); params.append(it.ram_min)
+    if it.ssd_min_gb is not None:
+        where.append("l.ssd_gb >= ?"); params.append(it.ssd_min_gb)
+    if it.inch_min is not None:
+        where.append("l.man_hinh_inch >= ?"); params.append(it.inch_min)
+    if it.inch_max is not None:
+        where.append("l.man_hinh_inch <= ?"); params.append(it.inch_max)
+    if it.can_nang_max is not None:
+        where.append("l.can_nang_kg IS NOT NULL AND l.can_nang_kg <= ?"); params.append(it.can_nang_max)
+    if it.gpu_roi is not None:
+        where.append("l.gpu_roi = ?"); params.append(1 if it.gpu_roi else 0)
+    if it.cam_ung is not None:
+        where.append("l.cam_ung = ?"); params.append(1 if it.cam_ung else 0)
+    if it.he_dieu_hanh:
+        where.append("l.he_dieu_hanh = ?"); params.append(it.he_dieu_hanh)
+    if it.cpu_keyword:
+        where.append("LOWER(l.cpu) LIKE ? ESCAPE '\\'"); params.append(_like(it.cpu_keyword.lower()))
+    if it.use_case:
+        where.append("(" + USE_CASE_RULES[it.use_case]["sql"] + ")")  # chuỗi cố định trong code, không phải của người dùng
+    return where, params
+
+
+def _model_clause(keywords: list[str], mode: str):
+    """mode='phrase': tên model chứa nguyên cụm. mode='tokens': mỗi từ phải xuất hiện (ở tên model hoặc hãng)."""
+    parts, params = [], []
+    for kw in keywords:
+        kw = kw.lower()
+        if mode == "phrase":
+            parts.append("LOWER(l.ten_model) LIKE ? ESCAPE '\\'")
+            params.append(_like(kw))
+        else:
+            toks = [t for t in kw.split() if t not in FUZZY_STOP_TOKENS] or kw.split()
+            sub = []
+            for t in toks:
+                sub.append("(LOWER(l.ten_model) LIKE ? ESCAPE '\\' OR LOWER(h.ten_hang) LIKE ? ESCAPE '\\')")
+                params += [_like(t), _like(t)]
+            parts.append("(" + " AND ".join(sub) + ")")
+    return "(" + " OR ".join(parts) + ")", params
+
+
+def _order_by(it: Intent) -> str:
+    sort_by, direction = it.sort_by, it.sort_dir
+    if sort_by is None:
+        # Gợi ý theo nhu cầu + ngân sách: ưu tiên máy gần ngân sách nhất (thường mạnh nhất trong tầm giá)
+        sort_by, direction = ("gia", "desc") if (it.use_case and it.gia_max is not None) else ("gia", "asc")
+    col = SORT_COLUMNS[sort_by]                      # whitelist
+    d = "DESC" if direction == "desc" else "ASC"     # whitelist
+    return f"{col} IS NULL, {col} {d}, l.gia_vnd ASC, l.id ASC"
+
+
+# ------------------------------------------------------------------ CHẠY TRUY VẤN
+@dataclass
+class SearchResult:
+    kind: str
+    rows: list = field(default_factory=list)
+    total: int | None = None
+    total_models: int | None = None
+    fuzzy: bool = False
+    notes: list = field(default_factory=list)
+
+
+def present_row(r: sqlite3.Row) -> dict:
+    """Chuyển 1 dòng CSDL thành dict gọn, dễ đọc, kèm các chuỗi đã định dạng sẵn."""
+    storage = []
+    if r["ssd_gb"]:
+        storage.append(f"SSD {r['ssd_gb']}GB")
+    if r["hdd_gb"]:
+        storage.append(f"{r['hdd_gb']}GB (không phải SSD, dữ liệu chưa nêu rõ loại)")
+    screen = f"{r['man_hinh_inch']:g} inch" if r["man_hinh_inch"] else None
+    if screen and r["do_phan_giai"]:
+        screen += f", {r['do_phan_giai']}"
+    return {
+        "id": r["id"], "hang": r["hang"], "ten_model": r["ten_model"],
+        "cpu": r["cpu"], "gpu": r["gpu"], "card_roi": "Có" if r["gpu_roi"] else "Không",
+        "ram_gb": r["ram_gb"], "o_cung": " + ".join(storage) or None, "man_hinh": screen,
+        "cam_ung": "Có" if r["cam_ung"] else "Không", "he_dieu_hanh": r["he_dieu_hanh"],
+        "can_nang_kg": r["can_nang_kg"], "gia_vnd": r["gia_vnd"], "gia_hien_thi": fmt_gia(r["gia_vnd"]),
+    }
+
+
+def _run_search(con, it: Intent, res: SearchResult) -> None:
+    base_where, base_params = _filter_clauses(it)
+    kws = it.model_keywords
+    modes = ["phrase", "tokens"] if kws else [None]
+    chosen = None
+    for mode in modes:
+        where, params = list(base_where), list(base_params)
+        if kws:
+            c, cp = _model_clause(kws, mode)
+            where.append(c); params += cp
+        if it.sort_by == "can_nang":
+            where.append("l.can_nang_kg IS NOT NULL")
+        where_sql = " AND ".join(where) or "1=1"
+        total, models = con.execute(
+            f"SELECT COUNT(*), COUNT(DISTINCT l.ten_model) {FROM_JOIN} WHERE {where_sql}", params).fetchone()
+        chosen = (mode, where_sql, params, total, models)
+        if total:
+            break
+    mode, where_sql, params, total, models = chosen
+    res.total, res.total_models = total, models
+    res.fuzzy = bool(kws) and mode == "tokens" and total > 0
+    if not total:
+        return
+    fetch = it.limit if kws else min(it.limit * 8, 80)
+    cur = con.execute(
+        f"SELECT {SELECT_COLS} {FROM_JOIN} WHERE {where_sql} ORDER BY {_order_by(it)} LIMIT ?", params + [fetch])
+    seen, rows = set(), []
+    for r in cur:
+        if not kws:                       # liệt kê/gợi ý: mỗi model chỉ lấy 1 cấu hình tốt nhất
+            if r["ten_model"] in seen:
+                continue
+            seen.add(r["ten_model"])
+        rows.append(present_row(r))
+        if len(rows) >= it.limit:
+            break
+    res.rows = rows
+
+
+def _run_compare(con, it: Intent, res: SearchResult) -> None:
+    for kw in it.model_keywords[:3]:
+        found, fuzzy = [], False
+        for mode in ("phrase", "tokens"):
+            c, cp = _model_clause([kw], mode)
+            cur = con.execute(
+                f"SELECT {SELECT_COLS} {FROM_JOIN} WHERE {c} ORDER BY l.gia_vnd ASC, l.id ASC LIMIT 3", cp)
+            found = cur.fetchall()
+            if found:
+                fuzzy = mode == "tokens"
+                break
+        if not found:
+            res.notes.append(f"Không tìm thấy model '{kw}' trong CSDL.")
+            continue
+        if fuzzy:
+            res.fuzzy = True
+            res.notes.append(f"Không có đúng model '{kw}', các dòng dưới nhãn này chỉ là model gần giống.")
+        for r in found:
+            d = present_row(r)
+            d["yeu_cau"] = kw
+            res.rows.append(d)
+    res.total = len(res.rows)
+
+
+def _run_stats(con, it: Intent, res: SearchResult) -> None:
+    where, params = _filter_clauses(it)
+    where_sql = " AND ".join(where) or "1=1"
+    cur = con.execute(
+        f"SELECT h.ten_hang AS hang, COUNT(*) AS so_mau {FROM_JOIN} WHERE {where_sql} "
+        "GROUP BY h.ten_hang ORDER BY so_mau DESC, h.ten_hang LIMIT 10", params)
+    res.rows = [{"hang": r["hang"], "so_mau": r["so_mau"]} for r in cur]
+    res.total = sum(r["so_mau"] for r in res.rows)
+
+
+def run_intent(con: sqlite3.Connection, it: Intent) -> SearchResult:
+    res = SearchResult(kind=it.intent)
+    if it.unknown_brands:
+        res.notes.append("Hãng không có trong CSDL: " + ", ".join(it.unknown_brands) + ".")
+        if not it.hang:
+            return res                     # chỉ hỏi hãng không tồn tại -> không có kết quả
+    if it.intent == "compare":
+        _run_compare(con, it, res)
+    elif it.intent == "stats":
+        _run_stats(con, it, res)
+    else:
+        _run_search(con, it, res)
+    return res
