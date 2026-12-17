@@ -4,9 +4,11 @@ from __future__ import annotations
 import logging
 import uuid
 from contextlib import asynccontextmanager
+from pathlib import Path
 
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from .config import get_settings
@@ -28,9 +30,9 @@ async def lifespan(_: FastAPI):
     meta = get_meta(con)
     con.close()
     log.info("CSDL: %s laptop | chế độ AI: %s | mô hình: %s",
-             meta["so_laptop"], settings.llm_mode, settings.openai_model)
+             meta["so_laptop"], settings.llm_mode, settings.llm_model)
     if settings.llm_mode == "mock":
-        log.warning("Đang chạy chế độ MOCK (không gọi AI thật). Điền OPENAI_API_KEY vào .env để dùng AI thật.")
+        log.warning("Đang chạy chế độ MOCK (không gọi AI thật). Điền GEMINI_API_KEY vào .env để dùng AI thật.")
     yield
 
 
@@ -89,3 +91,13 @@ def chat(req: ChatRequest):
 @app.get("/history/{session_id}")
 def history(session_id: str):
     return {"session_id": session_id, "messages": sessions.get(session_id)}
+
+
+# --- Phục vụ giao diện (thư mục laptop-chatbot/frontend) ---
+# PHẢI đặt cuối file: các đường dẫn API ở trên (/chat, /health, /history, /docs) được ưu tiên,
+# mọi đường dẫn còn lại (kể cả "/") rơi vào thư mục frontend.
+FRONTEND_DIR = Path(__file__).resolve().parent.parent.parent / "frontend"
+if FRONTEND_DIR.is_dir():
+    app.mount("/", StaticFiles(directory=FRONTEND_DIR, html=True), name="frontend")
+else:
+    log.warning("Không thấy thư mục giao diện: %s", FRONTEND_DIR)

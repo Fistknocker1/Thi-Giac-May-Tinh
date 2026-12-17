@@ -16,14 +16,15 @@ INTENTS = {"search", "compare", "stats", "out_of_scope", "clarify"}
 # Quy tắc gán nhãn "nhu cầu phù hợp" - dựa trên thông số để kiểm chứng được (theo proposal mục 7).
 # NHÓM NÊN TỰ ĐIỀU CHỈNH các ngưỡng này và giải thích được vì sao chọn.
 USE_CASE_RULES = {
-    "lap_trinh": {"mo_ta": "RAM từ 16GB và SSD từ 512GB", "sql": "l.ram_gb >= 16 AND l.ssd_gb >= 512"},
-    "gaming": {"mo_ta": "có card đồ họa rời và RAM từ 16GB", "sql": "l.gpu_roi = 1 AND l.ram_gb >= 16"},
+    "lap_trinh": {"ten": "lập trình", "mo_ta": "RAM từ 16GB và SSD từ 512GB", "sql": "l.ram_gb >= 16 AND l.ssd_gb >= 512"},
+    "gaming": {"ten": "chơi game", "mo_ta": "có card đồ họa rời và RAM từ 16GB", "sql": "l.gpu_roi = 1 AND l.ram_gb >= 16"},
     "do_hoa": {
+        "ten": "đồ họa, thiết kế",
         "mo_ta": "RAM từ 16GB và (màn hình độ phân giải ngang từ 2560px hoặc có card đồ họa rời)",
         "sql": "l.ram_gb >= 16 AND (l.x_res >= 2560 OR l.gpu_roi = 1)",
     },
-    "van_phong": {"mo_ta": "RAM từ 8GB và SSD từ 256GB", "sql": "l.ram_gb >= 8 AND l.ssd_gb >= 256"},
-    "mong_nhe": {"mo_ta": "nặng không quá 1,5 kg và RAM từ 8GB",
+    "van_phong": {"ten": "học tập, văn phòng", "mo_ta": "RAM từ 8GB và SSD từ 256GB", "sql": "l.ram_gb >= 8 AND l.ssd_gb >= 256"},
+    "mong_nhe": {"ten": "mỏng nhẹ, mang đi nhiều", "mo_ta": "nặng không quá 1,5 kg và RAM từ 8GB",
                  "sql": "l.can_nang_kg IS NOT NULL AND l.can_nang_kg <= 1.5 AND l.ram_gb >= 8"},
 }
 
@@ -193,7 +194,7 @@ def describe_filters(it: Intent) -> str:
     if it.cpu_keyword:
         p.append(f"CPU chứa '{it.cpu_keyword}'")
     if it.use_case:
-        p.append(f"nhu cầu {it.use_case} ({USE_CASE_RULES[it.use_case]['mo_ta']})")
+        p.append(f"nhu cầu {USE_CASE_RULES[it.use_case]['ten']} ({USE_CASE_RULES[it.use_case]['mo_ta']})")
     return ", ".join(p) if p else "không có điều kiện cụ thể"
 
 
@@ -279,7 +280,7 @@ def present_row(r: sqlite3.Row) -> dict:
     if r["ssd_gb"]:
         storage.append(f"SSD {r['ssd_gb']}GB")
     if r["hdd_gb"]:
-        storage.append(f"{r['hdd_gb']}GB (không phải SSD, dữ liệu chưa nêu rõ loại)")
+        storage.append(f"{r['hdd_gb']}GB (không phải SSD)")
     screen = f"{r['man_hinh_inch']:g} inch" if r["man_hinh_inch"] else None
     if screen and r["do_phan_giai"]:
         screen += f", {r['do_phan_giai']}"

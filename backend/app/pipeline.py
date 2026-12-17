@@ -65,7 +65,7 @@ def build_payload(it, res: SearchResult, meta: dict) -> dict:
     return {
         "loai": loai,
         "bo_loc_da_ap_dung": describe_filters(it),
-        "quy_tac_nhu_cau": ({it.use_case: USE_CASE_RULES[it.use_case]["mo_ta"]} if it.use_case else None),
+        "quy_tac_nhu_cau": ({USE_CASE_RULES[it.use_case]["ten"]: USE_CASE_RULES[it.use_case]["mo_ta"]} if it.use_case else None),
         "tong_so_may_phu_hop": res.total,
         "tong_so_model": res.total_models,
         "so_dong_hien_thi": len(res.rows),

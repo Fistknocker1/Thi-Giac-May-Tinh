@@ -31,12 +31,34 @@ uvicorn app.main:app --reload         # bật server
 Mở http://127.0.0.1:8000/docs, chọn `POST /chat` -> "Try it out" -> nhập
 `{"message": "Laptop dưới 20 triệu, RAM từ 16GB có những mẫu nào?"}` -> Execute.
 
-## Dùng AI thật
+## Dùng AI thật (Google Gemini)
 
-1. Tạo API key trên https://platform.openai.com/api-keys (cần nạp tiền tối thiểu cho tài khoản API).
-2. Dán vào `.env`: `OPENAI_API_KEY=sk-...` (không có dấu cách, không có ngoặc kép). Khởi động lại server.
-3. Kiểm tra `GET /health` thấy `"llm_mode": "openai"`.
-4. Nếu báo lỗi mô hình, đổi `OPENAI_MODEL` trong `.env` sang mô hình đang có trong tài khoản của bạn.
+1. Vào https://aistudio.google.com/apikey, đăng nhập tài khoản Google và bấm tạo API key (gói miễn phí không cần thẻ).
+2. Trong `.env`, dán liền sau dấu `=`: `GEMINI_API_KEY=...` (không ngoặc kép, không dấu cách). Để trống `LLM_MODE=`. Lưu file bằng Ctrl+S.
+3. Tắt server (Ctrl+C) rồi chạy lại. `GET /health` phải báo `"llm_mode": "gemini"`.
+4. Mô hình mặc định là `gemini-3.1-flash-lite`. Xem danh sách mô hình mà KHÓA CỦA BẠN gọi được (không in ra khóa):
+   ```
+   python -m tools.list_models
+   ```
+   Chọn một tên trong danh sách và dán vào `GEMINI_MODEL=` trong `.env`.
+5. Mỗi câu hỏi tốn **2 lượt gọi AI** (phân tích câu hỏi, rồi diễn đạt kết quả). Gói miễn phí có giới hạn số lượt mỗi phút và mỗi ngày
+   (xem ở trang Rate limits trong AI Studio). Gặp lỗi 429 trên giao diện nghĩa là vượt giới hạn: chờ một lúc rồi gửi lại.
+6. Ở gói miễn phí, Google có thể dùng nội dung gửi lên để cải thiện sản phẩm của họ. Không nhập thông tin cá nhân vào chatbot khi demo.
+7. Thích nghi tự động: nếu Gemini từ chối một tham số hay kiểu định dạng JSON, `llm.py` tự bỏ bớt và thử lại, rồi nhớ cho các lần sau.
+   Muốn xem nó đã làm gì thì đọc các dòng `WARNING chatbot.llm` trong terminal.
+
+Muốn dùng OpenAI thay thế: điền `OPENAI_API_KEY=` và đặt `LLM_MODE=openai`. Có cả hai khóa mà để trống `LLM_MODE` thì hệ thống ưu tiên Gemini.
+
+## Giao diện (frontend)
+
+Giao diện nằm ở `laptop-chatbot/frontend/` (HTML, CSS, JavaScript thuần, không cần cài Node).
+Backend phục vụ luôn thư mục này, nên chỉ cần chạy một server rồi mở http://127.0.0.1:8000/
+
+- Đừng bấm đúp vào `index.html` để mở: trình duyệt sẽ không gọi được API.
+- Nếu muốn dùng Live Server (cổng 5500), mở `http://127.0.0.1:5500/?api=http://127.0.0.1:8000`.
+- Sửa câu hỏi mẫu: mảng `SAMPLE_QUESTIONS` ở đầu `frontend/app.js`. Sửa màu, font: khối `:root` đầu `style.css`.
+- Sau khi sửa file giao diện, nhấn Ctrl+F5 để trình duyệt tải bản mới.
+- Quy tắc an toàn: mọi chữ hiển thị đều đi qua `textContent`, không dùng `innerHTML`.
 
 ## API contract
 
@@ -57,9 +79,10 @@ Lỗi: 422 (tin nhắn rỗng/quá dài), 503 (AI không phản hồi), 500 (l�
 | `app/main.py` | Các endpoint FastAPI, kiểm tra đầu vào, CORS |
 | `app/pipeline.py` | Điều phối toàn bộ luồng, câu từ chối dựng sẵn, câu trả lời dự phòng |
 | `app/guard.py` | Chặn tin nhắn cố moi prompt / API key |
-| `app/llm.py` | Gọi OpenAI (phân tích ý định + diễn đạt) |
+| `app/llm.py` | Gọi Gemini/OpenAI (phân tích ý định + diễn đạt), tự thích nghi tham số |
 | `app/llm_mock.py` | AI giả lập bằng regex, chỉ để chạy thử/test |
 | `app/search.py` | Kiểm tra JSON của AI, xây SQL có tham số, quy tắc "nhu cầu" |
+| `tools/list_models.py` | Liệt kê mô hình mà khóa API gọi được |
 | `app/db.py` | Kết nối CSDL chỉ-đọc |
 | `app/sessions.py` | Lịch sử hội thoại trong bộ nhớ |
 | `prompts/` | `intent_prompt_v1.md`, `system_prompt_v1.md` (prompt có version) |

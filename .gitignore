@@ -1,0 +1,34 @@
+# --- Bí mật: KHÔNG BAO GIỜ commit ---
+# File .env chứa API key (ở bất kỳ thư mục nào)
+.env
+.env.*
+# ...nhưng vẫn giữ file mẫu (không có key thật) để nhóm biết cần điền gì
+!.env.example
+
+# --- Dữ liệu lớn / có thể tạo lại ---
+# laptop.db tạo lại bằng: cd 02_Data; python load_data.py
+*.db
+# ...trừ CSDL chính: server online (Render) cần file này để chạy, nó chỉ ~0,9 MB và không có bí mật
+!02_Data/laptop.db
+*.db-journal
+*.sqlite
+*.sqlite3
+# File Excel gốc
+Final.xlsx
+~$*.xlsx
+
+# --- Rác do Python tạo ra ---
+__pycache__/
+*.pyc
+.venv/
+venv/
+.pytest_cache/
+
+# --- File tạm của công cụ thiết kế ---
+.taste-skill/
+
+# --- Rác của hệ điều hành / editor ---
+Thumbs.db
+desktop.ini
+.DS_Store
+*.log
