@@ -1,11 +1,12 @@
 "use strict";
 /* ============================================================================
-   Giao diện chatbot tư vấn laptop (phiên bản 3, toàn màn hình).
-   Trái: cuộc trò chuyện. Phải: khung chọn nhanh, hoặc bảng so sánh các máy tìm được.
+   Giao diện chatbot tư vấn laptop (phiên bản 4, kiểu ứng dụng trò chuyện có lịch sử).
+   Trái: lịch sử chat (lưu trong localStorage của trình duyệt). Giữa: cuộc trò chuyện,
+   mỗi câu trả lời kèm bảng so sánh các máy tìm được.
 
    Quy tắc an toàn quan trọng nhất của file này:
-   MỌI chữ (của khách, của AI, của CSDL) đều được đưa vào trang bằng textContent / createTextNode,
-   KHÔNG BAO GIỜ bằng innerHTML. Nhờ đó không thể chèn mã độc (XSS) qua tin nhắn hay dữ liệu.
+   MỌI chữ (của khách, của AI, của CSDL, của lịch sử đã lưu) đều được đưa vào trang bằng
+   textContent / createTextNode, KHÔNG BAO GIỜ bằng innerHTML. Nhờ đó không thể chèn mã độc (XSS).
    ============================================================================ */
 
 /* ------------------------------------------------------------ cấu hình (dễ chỉnh) */
@@ -14,29 +15,33 @@
 const API_BASE = new URLSearchParams(typeof location !== "undefined" ? location.search : "").get("api") || "";
 const MAX_CHARS = 500;               // khớp MAX_MESSAGE_CHARS ở backend
 const REQUEST_TIMEOUT_MS = 90000;    // AI có thể mất vài chục giây
-const SESSION_KEY = "laptop_chat_session";
+const STORE_KEY = "laptop_chat_history_v1";
+const SIDE_KEY = "laptop_side_closed";
+const MAX_CONVERSATIONS = 30;        // giữ 30 cuộc trò chuyện gần nhất
 const NARROW = "(max-width: 860px)"; // khớp @media trong style.css
 
-// Chọn nhanh. `phrase` là đoạn được ghép vào câu hỏi gửi cho chatbot.
+// Chọn nhanh. `phrase` là đoạn được ghép vào câu hỏi.
 const NEEDS = [
-  { id: "lap_trinh", name: "Lập trình", hint: "Chạy máy ảo, biên dịch mượt", phrase: "để lập trình", icon: "code" },
-  { id: "gaming", name: "Chơi game", hint: "Hình ảnh mượt, card rời", phrase: "để chơi game", icon: "gamepad" },
-  { id: "do_hoa", name: "Thiết kế đồ họa", hint: "Dựng hình, chỉnh ảnh", phrase: "để thiết kế đồ họa", icon: "palette" },
-  { id: "van_phong", name: "Học tập, văn phòng", hint: "Làm bài, họp online", phrase: "để học tập và làm văn phòng", icon: "book" },
-  { id: "mong_nhe", name: "Mỏng nhẹ", hint: "Dễ mang đi mỗi ngày", phrase: "mỏng nhẹ, dễ mang đi", icon: "feather" },
+  { id: "lap_trinh", name: "Lập trình", phrase: "để lập trình", icon: "code" },
+  { id: "gaming", name: "Chơi game", phrase: "để chơi game", icon: "gamepad" },
+  { id: "do_hoa", name: "Thiết kế đồ họa", phrase: "để thiết kế đồ họa", icon: "palette" },
+  { id: "van_phong", name: "Học tập, văn phòng", phrase: "để học tập và làm văn phòng", icon: "book" },
+  { id: "mong_nhe", name: "Mỏng nhẹ", phrase: "mỏng nhẹ, dễ mang đi", icon: "feather" },
 ];
 const BUDGETS = [
   { id: "b1", name: "Dưới 10 triệu", phrase: "dưới 10 triệu" },
   { id: "b2", name: "10 – 15 triệu", phrase: "từ 10 đến 15 triệu" },
   { id: "b3", name: "15 – 20 triệu", phrase: "từ 15 đến 20 triệu" },
   { id: "b4", name: "20 – 30 triệu", phrase: "từ 20 đến 30 triệu" },
-  { id: "b5", name: "Trên 30 triệu", phrase: "trên 30 triệu" },
+  { id: "b5", name: "30 – 40 triệu", phrase: "từ 30 đến 40 triệu" },
+  { id: "b6", name: "40 – 60 triệu", phrase: "từ 40 đến 60 triệu" },
+  { id: "b7", name: "Trên 60 triệu", phrase: "trên 60 triệu" },
 ];
 const SAMPLE_QUESTIONS = [
   "Laptop dưới 20 triệu, RAM từ 16GB trở lên có những mẫu nào?",
-  "Trong tầm giá dưới 25 triệu, laptop nào nhẹ nhất?",
+  "Laptop đồ họa từ 40 đến 60 triệu nên chọn máy nào?",
   "Hãng nào có nhiều mẫu dưới 15 triệu nhất?",
-  "Laptop Lenovo IdeaPad Slim 3 có CPU, RAM và ổ cứng như thế nào?",
+  "Trong tầm giá dưới 25 triệu, laptop nào nhẹ nhất?",
 ];
 
 // Biểu tượng (khung 24x24, nét mảnh). Mỗi chuỗi là dữ liệu đường vẽ của thẻ <path>.
@@ -47,17 +52,15 @@ const ICONS = {
   book: "M4 5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2zM4 19a2 2 0 0 1 2-2h13",
   feather: "M20 4C9 4 5 11 5 17M5 17l-1 3M8 14c4 0 9-1 12-10",
   laptop: "M5 6a1 1 0 0 1 1-1h12a1 1 0 0 1 1 1v9H5zM2 19h20",
-  table: "M4 5h16v14H4zM4 10h16M10 10v9",
-  check: "M5 12.5l4.5 4.5L19 7.5",
+  chat: "M5 5h14v10H9l-4 4z",
+  trash: "M5 7h14M10 7V5h4v2M7 7l1 12h8l1-12",
   sort: "M8 10l4-4 4 4M8 14l4 4 4-4",
   up: "M8 14l4-4 4 4",
   down: "M8 10l4 4 4-4",
 };
 
-// Cột của bảng so sánh máy.
-//  sort: tên trường số dùng để sắp xếp (bỏ trống = cột không sắp xếp được)
-//  best: "min"/"max" = tô màu giá trị tốt nhất trong bảng, bestText = chữ đọc cho trình đọc màn hình
-// Thứ tự: các cột số ngắn (sắp xếp được) đứng sát tên máy để luôn thấy, cột chữ dài đặt sau.
+// Cột của bảng so sánh máy. Cột số ngắn (sắp xếp được) đứng sát tên máy, cột chữ dài đặt sau.
+//  sort: tên trường số dùng để sắp xếp. best: "min"/"max" = tô giá trị tốt nhất trong bảng.
 const COLUMNS = [
   { label: "Giá", num: true, sort: "gia_vnd", best: "min", bestText: "rẻ nhất trong bảng", value: (r) => r.gia_hien_thi },
   { label: "RAM", num: true, sort: "ram_gb", best: "max", bestText: "RAM lớn nhất trong bảng", value: (r) => (r.ram_gb != null ? `${r.ram_gb} GB` : null) },
@@ -84,6 +87,10 @@ function composeGuidedQuestion(need, budget) { // ghép lựa chọn nhanh thàn
   const parts = [need ? `Mình cần laptop ${need.phrase}` : "Mình cần mua laptop"];
   if (budget) parts.push(`giá ${budget.phrase}`);
   return `${parts.join(", ")}. Nên chọn máy nào?`;
+}
+function titleFrom(text) {                     // tiêu đề cuộc trò chuyện = câu hỏi đầu, cắt gọn
+  const t = String(text || "").replace(/\s+/g, " ").trim();
+  return t.length > 60 ? `${t.slice(0, 57).trimEnd()}…` : t || "Cuộc trò chuyện";
 }
 function splitInline(text) {                   // "a **b** c" -> [{text:"a ",bold:false},{text:"b",bold:true},...]
   const parts = []; const re = /\*\*([^*]+)\*\*/g; let last = 0, m;
@@ -140,7 +147,7 @@ function bestValue(rows, key, mode) {          // giá trị tốt nhất của 
 }
 function scopeText(data, shown) {              // dòng chú thích dưới bảng: đếm + nguồn + ngày
   const total = data.tong_so_phu_hop;
-  const count = total && total > shown ? `Hiện ${shown} máy trong ${total} cấu hình phù hợp.` : `Hiện ${shown} máy.`;
+  const count = total && total > shown ? `${shown} trong ${total} cấu hình phù hợp.` : `${shown} máy.`;
   const date = formatDate(data.ngay_thu_thap);
   const src = hostOf(data.nguon);
   const price = date
@@ -153,6 +160,32 @@ function errorText(status, body) {             // chuyển lỗi API thành câu
   if (status === 422) return `Tin nhắn không hợp lệ. Hãy nhập từ 1 đến ${MAX_CHARS} ký tự.`;
   if (status >= 500) return "Máy chủ đang gặp lỗi. Bạn thử lại sau ít phút.";
   return `Yêu cầu không thành công (mã ${status}).`;
+}
+function cleanConversations(raw) {             // dữ liệu đọc từ localStorage: chỉ giữ phần đúng dạng
+  if (!Array.isArray(raw)) return [];
+  return raw.filter((c) => c && typeof c.id === "string" && Array.isArray(c.messages))
+    .map((c) => ({
+      id: c.id,
+      sessionId: typeof c.sessionId === "string" ? c.sessionId : null,
+      title: titleFrom(c.title),
+      updated: Number(c.updated) || 0,
+      messages: c.messages
+        .filter((m) => m && (m.role === "user" ? typeof m.text === "string" : m.role === "bot" && typeof m.reply === "string"))
+        .map((m) => (m.role === "user" ? { role: "user", text: m.text }
+          : { role: "bot", reply: m.reply, data: m.data && typeof m.data === "object" ? keepData(m.data) : null })),
+    }))
+    .filter((c) => c.messages.length)
+    .sort((a, b) => b.updated - a.updated)
+    .slice(0, MAX_CONVERSATIONS);
+}
+function keepData(data) {                      // phần của câu trả lời cần lưu để mở lại bảng sau này
+  return {
+    intent: data.intent,
+    results: Array.isArray(data.results) ? data.results.filter((r) => r && typeof r === "object") : [],
+    tong_so_phu_hop: data.tong_so_phu_hop ?? null,
+    nguon: data.nguon ?? null,
+    ngay_thu_thap: data.ngay_thu_thap ?? null,
+  };
 }
 
 /* ------------------------------------------------------------ dựng DOM an toàn */
@@ -190,17 +223,17 @@ function richText(text) {
       : h(b.type, {}, b.items.map((i) => h("li", {}, inlineNodes(i)))));
 }
 
-/* ------------------------------------------------------------ bảng so sánh (chỉ vẽ, không giữ trạng thái) */
-function buildLaptopTable(entry, sort, onSort) {
-  const compare = entry.data.intent === "compare";
-  const bests = COLUMNS.map((c) => (c.best ? bestValue(entry.rows, c.sort, c.best) : null));
+/* ------------------------------------------------------------ bảng kết quả (mỗi bảng tự giữ cách sắp xếp) */
+function buildLaptopTable(data, rows, sort, onSort) {
+  const compare = data.intent === "compare";
+  const bests = COLUMNS.map((c) => (c.best ? bestValue(rows, c.sort, c.best) : null));
 
   const headCells = COLUMNS.map((c) => {
     const th = h("th", { scope: "col", class: [c.num ? "num" : "", c.wide ? "wide" : ""].join(" ").trim() || null });
     if (!c.sort) { th.textContent = c.label; return th; }
     const active = sort.key === c.sort;
     th.setAttribute("aria-sort", active ? (sort.dir === "asc" ? "ascending" : "descending") : "none");
-    th.append(h("button", { type: "button", class: "sort" + (active ? " on" : ""), onclick: () => onSort(c.sort) },
+    th.append(h("button", { type: "button", class: "sort" + (active ? " on" : ""), "data-key": c.sort, onclick: () => onSort(c.sort) },
       h("span", { text: c.label }), icon(active ? (sort.dir === "asc" ? "up" : "down") : "sort")));
     return th;
   });
@@ -219,25 +252,25 @@ function buildLaptopTable(entry, sort, onSort) {
       })));
 
   const tbodies = compare
-    ? groupByRequest(entry.rows).map(([name, list]) => h("tbody", {},
+    ? groupByRequest(rows).map(([name, list]) => h("tbody", {},
         name ? h("tr", { class: "group" }, h("th", { scope: "colgroup", colspan: String(COLUMNS.length + 1), text: `Bạn hỏi: ${name}` })) : null,
         bodyRows(list)))
-    : [h("tbody", {}, bodyRows(entry.rows))];
+    : [h("tbody", {}, bodyRows(rows))];
 
   return h("table", { class: "grid" },
-    h("caption", { class: "sr-only", text: `Bảng so sánh ${entry.rows.length} máy` }),
+    h("caption", { class: "sr-only", text: `Bảng so sánh ${rows.length} máy` }),
     h("thead", {}, h("tr", {}, h("th", { scope: "col", class: "key" }, "Máy"), headCells)),
     tbodies);
 }
-function buildStatsTable(entry) {
-  const max = Math.max(...entry.rows.map((r) => r.so_mau), 1);
+function buildStatsTable(rows) {
+  const max = Math.max(...rows.map((r) => r.so_mau), 1);
   return h("table", { class: "grid stats" },
     h("caption", { class: "sr-only", text: "Số mẫu theo hãng" }),
     h("thead", {}, h("tr", {},
       h("th", { scope: "col", class: "key", text: "Hãng" }),
       h("th", { scope: "col", class: "num", text: "Số mẫu" }),
       h("th", { scope: "col", class: "barcol" }, h("span", { class: "sr-only", text: "Biểu đồ" })))),
-    h("tbody", {}, entry.rows.map((r) => {
+    h("tbody", {}, rows.map((r) => {
       const fill = h("span", { class: "bar-fill" });
       fill.style.width = `${Math.max(2, Math.round((r.so_mau / max) * 100))}%`;
       return h("tr", {},
@@ -246,28 +279,64 @@ function buildStatsTable(entry) {
         h("td", { class: "barcol", "aria-hidden": "true" }, h("span", { class: "bar" }, fill)));
     })));
 }
+function buildResult(data) {                   // khối kết quả dưới câu trả lời: bảng + dòng chú thích
+  const rows = Array.isArray(data.results) ? data.results : [];
+  if (!rows.length) return null;
+  if (data.intent === "stats") {
+    return h("figure", { class: "result" },
+      h("div", { class: "table-wrap" }, buildStatsTable(rows)),
+      h("figcaption", { class: "scope", text: `${rows.length} hãng, xếp theo số mẫu phù hợp với câu hỏi` }));
+  }
+  const sort = { key: null, dir: "asc" };
+  const wrap = h("div", { class: "table-wrap", role: "region", tabindex: "0", "aria-label": `Bảng so sánh ${rows.length} máy` });
+  const hasBest = COLUMNS.some((c) => c.best && bestValue(rows, c.sort, c.best) !== null);
+  const render = (focusKey) => {
+    wrap.replaceChildren(buildLaptopTable(data, rows, sort, onSort));
+    if (focusKey) wrap.querySelector(`.sort[data-key="${focusKey}"]`)?.focus();  // giữ tiêu điểm ở nút vừa bấm
+  };
+  function onSort(key) {
+    if (sort.key === key) sort.dir = sort.dir === "asc" ? "desc" : "asc";
+    else { sort.key = key; sort.dir = key === "ram_gb" ? "desc" : "asc"; }  // RAM: lớn trước; giá, cân nặng: nhỏ trước
+    render(key);
+  }
+  render();
+  return h("figure", { class: "result" }, wrap,
+    h("figcaption", { class: "scope" },
+      h("span", { text: scopeText(data, rows.length) }),
+      hasBest ? h("span", { class: "legend" }, h("span", { class: "swatch", "aria-hidden": "true" }),
+        "Chữ xanh: giá thấp nhất, RAM lớn nhất, máy nhẹ nhất trong bảng") : null,
+      h("span", { text: "Bấm tiêu đề Giá, RAM hoặc Cân nặng để sắp xếp" })));
+}
 
 /* ------------------------------------------------------------ phần còn lại cần DOM */
 function init() {
   const $ = (id) => document.getElementById(id);
-  const app = $("app"), stage = $("stage"), log = $("log"), empty = $("empty"), form = $("composer");
+  const app = $("app"), stage = $("stage"), log = $("log"), welcome = $("welcome"), form = $("composer");
   const input = $("input"), sendBtn = $("send"), newBtn = $("new-chat"), counter = $("counter");
-  const banner = $("banner"), goBtn = $("guide-go"), previewText = $("preview-text");
-  const picker = $("picker"), sheet = $("sheet"), sheetTitle = $("sheet-title"), sheetWork = $("sheet-work");
-  const sheetScope = $("sheet-scope"), resetSortBtn = $("reset-sort"), backBtn = $("back-to-sheet"), tabDesk = $("tab-desk");
+  const banner = $("banner"), historyList = $("history"), historyEmpty = $("history-empty");
+  const scrim = $("scrim"), chatTitle = $("chat-title"), side = $("side");
+  const menuBtns = [...document.querySelectorAll(".menu-btn")];
   const reduceMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
   const finePointer = matchMedia("(pointer: fine)").matches;
   const narrow = matchMedia(NARROW);
 
-  let sessionId = null, busy = false;
+  let busy = false;
+  let current = null;                  // cuộc trò chuyện đang mở (null = cuộc mới, chưa lưu)
   const pick = { need: null, budget: null };
-  const entries = [];                  // mỗi câu trả lời có bảng: { question, data, rows, button }
-  let active = null;                   // entry đang hiện trên bảng
-  const sort = { key: null, dir: "asc" };
+  let autoText = "";                   // câu do chọn nhanh ghép ra (để biết ô nhập chưa bị khách sửa)
 
-  try { sessionId = localStorage.getItem(SESSION_KEY); } catch { /* trình duyệt chặn lưu trữ: bỏ qua */ }
-  const saveSession = (id) => { sessionId = id; try { localStorage.setItem(SESSION_KEY, id); } catch {} };
-  const clearSession = () => { sessionId = null; try { localStorage.removeItem(SESSION_KEY); } catch {} };
+  /* ---- lưu trữ trên trình duyệt ---- */
+  const store = {
+    read() { try { return cleanConversations(JSON.parse(localStorage.getItem(STORE_KEY))); } catch { return []; } },
+    write(list) {
+      let keep = list.slice(0, MAX_CONVERSATIONS);
+      while (keep.length) {          // bộ nhớ đầy: bỏ dần cuộc cũ nhất rồi thử lại
+        try { localStorage.setItem(STORE_KEY, JSON.stringify(keep)); return; } catch { keep = keep.slice(0, -1); }
+      }
+    },
+  };
+  let conversations = store.read();
+  const saveAll = () => store.write(conversations);
 
   /* ---- gọi API ---- */
   class ApiError extends Error { constructor(status, message) { super(message); this.status = status; } }
@@ -287,90 +356,66 @@ function init() {
     } finally { clearTimeout(timer); }
   }
 
-  /* ---- chuyển phần đang xem (chỉ có tác dụng trên màn hình hẹp) ---- */
-  function setView(view, focusEl) {
-    app.dataset.view = view;
-    document.querySelectorAll(".tab").forEach((t) => t.setAttribute("aria-pressed", String(t.dataset.go === view)));
-    if (focusEl && narrow.matches) focusEl.focus({ preventScroll: true });
-  }
-  function updateDeskTab() {
-    tabDesk.textContent = active ? `Bảng máy (${active.rows.length})` : "Chọn nhanh";
-  }
-  document.querySelectorAll("[data-go]").forEach((b) => b.addEventListener("click", () => {
-    const target = b.dataset.go;
-    setView(target, target === "desk" ? (sheet.hidden ? $("picker-title") : sheetTitle) : input);
-  }));
-
-  /* ---- bàn làm việc: khung chọn nhanh / bảng so sánh ---- */
-  function showPicker(focus) {
-    sheet.hidden = true; picker.hidden = false;
-    backBtn.hidden = !active;
-    if (focus) $("picker-title").focus();
-  }
-  function renderSheet() {
-    if (!active) return;
-    const isStats = active.data.intent === "stats";
-    sheetTitle.textContent = active.question;
-    resetSortBtn.hidden = isStats || !sort.key;
-    sheetWork.replaceChildren(isStats ? buildStatsTable(active) : buildLaptopTable(active, sort, onSort));
-    const scope = [];
-    if (isStats) {
-      scope.push(h("p", { text: `${active.rows.length} hãng, xếp theo số mẫu phù hợp với câu hỏi.` }));
-    } else {
-      scope.push(h("p", { text: scopeText(active.data, active.rows.length) }));
-      if (COLUMNS.some((c) => c.best && bestValue(active.rows, c.sort, c.best) !== null)) {
-        scope.push(h("p", { class: "legend" }, h("span", { class: "swatch", "aria-hidden": "true" }),
-          "Chữ xanh: giá thấp nhất, RAM lớn nhất và máy nhẹ nhất trong bảng."));
-      }
+  /* ---- thanh bên: mở / thu gọn ---- */
+  function setSide(open, { save = true } = {}) {
+    app.dataset.side = open ? "open" : "closed";
+    for (const b of menuBtns) {
+      b.setAttribute("aria-expanded", String(open));
+      b.setAttribute("aria-label", open ? "Thu gọn thanh bên" : "Mở lịch sử trò chuyện");
     }
-    sheetScope.replaceChildren(...scope);
+    scrim.hidden = !(open && narrow.matches);
+    side.inert = narrow.matches && !open;   // ngăn kéo đóng: không cho phím Tab đi vào các nút bị giấu
+    if (save && !narrow.matches) { try { localStorage.setItem(SIDE_KEY, open ? "0" : "1"); } catch {} }
   }
-  function onSort(key) {
-    if (sort.key === key) sort.dir = sort.dir === "asc" ? "desc" : "asc";
-    else { sort.key = key; sort.dir = key === "ram_gb" ? "desc" : "asc"; }  // RAM: lớn trước; giá, cân nặng: nhỏ trước
-    renderSheet();
-    const btn = sheetWork.querySelector(".sort.on");                         // giữ tiêu điểm ở nút vừa bấm
-    if (btn) btn.focus();
+  menuBtns.forEach((b) => b.addEventListener("click", () => {
+    const open = app.dataset.side !== "open";
+    setSide(open);
+    if (open && narrow.matches) newBtn.focus();
+  }));
+  scrim.addEventListener("click", () => setSide(false));
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && narrow.matches && app.dataset.side === "open") {
+      setSide(false); document.querySelector(".bar-menu").focus();
+    }
+  });
+  const sideClosedSaved = (() => { try { return localStorage.getItem(SIDE_KEY) === "1"; } catch { return false; } })();
+  setSide(narrow.matches ? false : !sideClosedSaved, { save: false });
+  narrow.addEventListener("change", () => setSide(narrow.matches ? false : !sideClosedSaved, { save: false }));
+
+  /* ---- danh sách lịch sử ---- */
+  function renderHistory() {
+    historyEmpty.hidden = conversations.length > 0;
+    historyList.replaceChildren(...conversations.map((c) => {
+      const isCurrent = current && current.id === c.id;
+      const open = h("button", { type: "button", class: "conv", "aria-current": isCurrent ? "page" : null, title: c.title },
+        icon("chat"), h("span", { class: "conv-title", text: c.title }));
+      open.addEventListener("click", () => openConversation(c.id));
+      const del = h("button", { type: "button", class: "conv-del", "aria-label": `Xóa cuộc trò chuyện: ${c.title}` }, icon("trash"));
+      del.addEventListener("click", () => deleteConversation(c.id));
+      return h("li", { class: isCurrent ? "on" : null }, open, del);
+    }));
   }
-  function showEntry(entry, { focus = false } = {}) {
-    if (active !== entry) { sort.key = null; sort.dir = "asc"; }
-    active = entry;
-    for (const e of entries) e.button.classList.toggle("on", e === entry);
-    picker.hidden = true; sheet.hidden = false;
-    renderSheet(); updateDeskTab();
-    sheetWork.scrollTo({ top: 0, left: 0 });
-    if (!reduceMotion) { sheetWork.classList.remove("fresh"); void sheetWork.offsetWidth; sheetWork.classList.add("fresh"); }
-    if (focus) sheetTitle.focus({ preventScroll: true });
+  function deleteConversation(id) {
+    const c = conversations.find((x) => x.id === id);
+    if (!c || busy) return;
+    if (!window.confirm(`Xóa cuộc trò chuyện "${c.title}"? Không khôi phục được.`)) return;
+    conversations = conversations.filter((x) => x.id !== id);
+    saveAll();
+    if (current && current.id === id) startNew({ focus: false });
+    renderHistory();
+    (historyList.querySelector(".conv") || newBtn).focus();
   }
-  resetSortBtn.addEventListener("click", () => { sort.key = null; sort.dir = "asc"; renderSheet(); sheetTitle.focus(); });
-  $("to-picker").addEventListener("click", () => showPicker(true));
-  backBtn.addEventListener("click", () => { if (active) showEntry(active, { focus: true }); });
 
   /* ---- vẽ tin nhắn ---- */
   const scrollToBottom = () => stage.scrollTo({ top: stage.scrollHeight, behavior: reduceMotion ? "auto" : "smooth" });
-  const showEmpty = (on) => { empty.hidden = !on; newBtn.disabled = on; };
   const userRow = (text) => h("div", { class: "msg user" }, h("div", { class: "bubble" }, h("p", { text })));
   const botRow = (...bodyKids) => h("div", { class: "msg bot" },
     h("div", { class: "avatar", "aria-hidden": "true" }, icon("laptop")), h("div", { class: "body" }, bodyKids));
+  const botAnswer = (reply, data) => botRow(h("div", { class: "reply" }, richText(reply)), data ? buildResult(data) : null);
 
-  function addUser(text) { log.append(userRow(text)); scrollToBottom(); }
-  function addBot(data, question) {
-    const rows = Array.isArray(data.results) ? data.results : [];
-    const parts = [h("div", { class: "reply" }, richText(data.reply))];
-    let entry = null;
-    if (rows.length) {
-      entry = { question, data, rows, button: null };
-      const label = data.intent === "stats" ? `Xem bảng ${rows.length} hãng` : `Xem ${rows.length} máy trong bảng`;
-      entry.button = h("button", { type: "button", class: "open-sheet" }, icon("table"), h("span", { text: label }));
-      entry.button.addEventListener("click", () => { showEntry(entry, { focus: true }); setView("desk"); });
-      entries.push(entry);
-      parts.push(entry.button);
-    }
-    const row = botRow(parts);
-    log.append(row);
-    row.scrollIntoView({ block: "start", behavior: reduceMotion ? "auto" : "smooth" });
-    if (entry) showEntry(entry);       // màn hình rộng: bảng bên phải cập nhật ngay
-  }
+  function showWelcome(on) { welcome.hidden = !on; app.classList.toggle("is-empty", on); }
+  function setTitle() { chatTitle.textContent = current ? current.title : ""; document.title = current ? `${current.title} · Tư vấn laptop` : "Tư vấn laptop"; }
+
   function addTyping() {
     const row = botRow(h("div", { class: "reply typing", role: "status" },
       "Đang tìm trong dữ liệu", h("span", { class: "dots", "aria-hidden": "true" }, h("i"), h("i"), h("i"))));
@@ -385,75 +430,113 @@ function init() {
     return row;
   }
 
+  /* ---- mở / tạo cuộc trò chuyện ---- */
+  function startNew({ focus = true } = {}) {
+    current = null; log.replaceChildren(); resetPicks(); showWelcome(true); setTitle(); renderHistory();
+    stage.scrollTop = 0;
+    if (narrow.matches) setSide(false);
+    if (focus) input.focus();
+  }
+  function openConversation(id) {
+    if (busy) return;
+    const c = conversations.find((x) => x.id === id);
+    if (!c) return;
+    current = c; showWelcome(false); setTitle();
+    log.replaceChildren(...c.messages.map((m) => (m.role === "user" ? userRow(m.text) : botAnswer(m.reply, m.data))));
+    renderHistory();
+    stage.scrollTop = stage.scrollHeight;
+    if (narrow.matches) setSide(false);
+    if (finePointer) input.focus();
+  }
+  function ensureConversation(firstText) {
+    if (current) return current;
+    current = { id: `c${Date.now().toString(36)}${Math.random().toString(36).slice(2, 7)}`, sessionId: null,
+      title: titleFrom(firstText), updated: Date.now(), messages: [] };
+    conversations.unshift(current);
+    setTitle();
+    return current;
+  }
+  function touch(conv) {               // đưa cuộc trò chuyện lên đầu danh sách và lưu
+    conv.updated = Date.now();
+    conversations = [conv, ...conversations.filter((x) => x.id !== conv.id)];
+    saveAll(); renderHistory();
+  }
+  newBtn.addEventListener("click", () => { if (!busy) startNew(); });
+
   /* ---- gửi và nhận ---- */
   function setBusy(on) {
-    busy = on; sendBtn.disabled = on; newBtn.disabled = on || !log.children.length;
+    busy = on; sendBtn.disabled = on; newBtn.disabled = on;
     log.setAttribute("aria-busy", String(on));
-    updateGuide();
   }
-  async function requestReply(text) {
+  async function requestReply(conv, text) {
     const typing = addTyping();
     try {
-      const data = await api("/chat", { method: "POST", body: JSON.stringify({ message: text, session_id: sessionId }) });
+      const data = await api("/chat", { method: "POST", body: JSON.stringify({ message: text, session_id: conv.sessionId }) });
       typing.remove();
-      if (data.session_id) saveSession(data.session_id);
-      addBot(data, text);
+      if (typeof data.session_id === "string") conv.sessionId = data.session_id;
+      const kept = keepData(data);
+      conv.messages.push({ role: "bot", reply: String(data.reply || ""), data: kept });
+      touch(conv);
+      if (current === conv) {
+        const row = botAnswer(String(data.reply || ""), kept);
+        log.append(row);
+        row.scrollIntoView({ block: "start", behavior: reduceMotion ? "auto" : "smooth" });
+      }
     } catch (e) {
       typing.remove();
       const row = addError(e.message, async () => {
         if (busy) return;
-        row.remove(); setBusy(true); await requestReply(text); setBusy(false);
+        row.remove(); setBusy(true); await requestReply(conv, text); setBusy(false);
       });
     }
   }
   async function send(raw) {
     const text = raw.trim();
     if (busy || !text) return;
-    setBusy(true); showEmpty(false); setView("chat"); addUser(text);
-    input.value = ""; autosize(); updateCounter();
-    await requestReply(text);
+    const conv = ensureConversation(text);
+    setBusy(true); showWelcome(false);
+    conv.messages.push({ role: "user", text });
+    touch(conv);
+    log.append(userRow(text)); scrollToBottom();
+    input.value = ""; autoText = ""; resetPicks(); autosize(); updateCounter();
+    await requestReply(conv, text);
     setBusy(false);
     if (finePointer) input.focus();
   }
 
-  /* ---- chọn nhanh: nhu cầu + ngân sách ---- */
+  /* ---- chọn nhanh: ghép câu hỏi vào ô nhập để khách sửa hoặc gửi ---- */
   const needBtns = new Map(), budgetBtns = new Map();
-  function updateGuide() {
+  function updatePicks() {
     for (const [id, b] of needBtns) b.setAttribute("aria-pressed", String(pick.need?.id === id));
     for (const [id, b] of budgetBtns) b.setAttribute("aria-pressed", String(pick.budget?.id === id));
-    const any = Boolean(pick.need || pick.budget);
-    previewText.textContent = any ? composeGuidedQuestion(pick.need, pick.budget) : "Chọn một nhu cầu hoặc một mức giá ở trên.";
-    previewText.classList.toggle("ready", any);
-    goBtn.disabled = !any || busy;
   }
-  function resetGuide() { pick.need = null; pick.budget = null; updateGuide(); }
-  function buildGuide() {
+  function resetPicks() { pick.need = null; pick.budget = null; updatePicks(); }
+  function applyPicks() {
+    updatePicks();
+    const untouched = !input.value.trim() || input.value === autoText;   // không ghi đè chữ khách tự gõ
+    if (!untouched) return;
+    autoText = pick.need || pick.budget ? composeGuidedQuestion(pick.need, pick.budget) : "";
+    input.value = autoText; autosize(); updateCounter();
+  }
+  function buildPickers() {
     $("needs").append(...NEEDS.map((n) => {
-      const b = h("button", { type: "button", class: "need", "aria-pressed": "false" },
-        h("span", { class: "need-ico" }, icon(n.icon)),
-        h("span", { class: "need-text" }, h("span", { class: "need-name", text: n.name }), h("span", { class: "need-hint", text: n.hint })),
-        h("span", { class: "tick" }, icon("check")));
-      b.addEventListener("click", () => { pick.need = pick.need?.id === n.id ? null : n; updateGuide(); });
+      const b = h("button", { type: "button", class: "chip", "aria-pressed": "false" }, icon(n.icon), h("span", { text: n.name }));
+      b.addEventListener("click", () => { pick.need = pick.need?.id === n.id ? null : n; applyPicks(); });
       needBtns.set(n.id, b);
       return b;
     }));
     $("budgets").append(...BUDGETS.map((bd) => {
-      const b = h("button", { type: "button", class: "budget", "aria-pressed": "false", text: bd.name });
-      b.addEventListener("click", () => { pick.budget = pick.budget?.id === bd.id ? null : bd; updateGuide(); });
+      const b = h("button", { type: "button", class: "chip", "aria-pressed": "false", text: bd.name });
+      b.addEventListener("click", () => { pick.budget = pick.budget?.id === bd.id ? null : bd; applyPicks(); });
       budgetBtns.set(bd.id, b);
       return b;
     }));
-    goBtn.addEventListener("click", () => {
-      const question = composeGuidedQuestion(pick.need, pick.budget);
-      resetGuide();
-      send(question);
-    });
     $("samples").append(...SAMPLE_QUESTIONS.map((q) =>
       h("li", {}, h("button", { type: "button", class: "sample", text: q, onclick: () => send(q) }))));
   }
 
   /* ---- ô nhập ---- */
-  function autosize() { input.style.height = "auto"; input.style.height = `${Math.min(input.scrollHeight, 160)}px`; }
+  function autosize() { input.style.height = "auto"; input.style.height = `${Math.min(input.scrollHeight, 200)}px`; }
   function updateCounter() {
     const n = input.value.length;
     counter.textContent = n >= MAX_CHARS * 0.8 ? `${n}/${MAX_CHARS}` : "";
@@ -464,22 +547,16 @@ function init() {
     // Enter gửi, Shift+Enter xuống dòng. Bỏ qua khi bộ gõ tiếng Việt đang chọn chữ (isComposing).
     if (e.key === "Enter" && !e.shiftKey && !e.isComposing && e.keyCode !== 229) { e.preventDefault(); form.requestSubmit(); }
   });
-  newBtn.addEventListener("click", () => {
-    if (busy) return;
-    clearSession(); log.replaceChildren(); resetGuide();
-    entries.length = 0; active = null; sort.key = null;
-    showPicker(false); updateDeskTab(); showEmpty(true); setView("chat");
-    stage.scrollTop = 0; input.focus();
-  });
-  buildGuide();
 
-  /* ---- khởi động: kiểm tra server, khôi phục lịch sử ---- */
+  /* ---- khởi động ---- */
   async function loadHealth() {
     try {
       const info = await api("/health");
-      $("data-line").textContent = info.so_laptop
-        ? `${info.so_laptop.toLocaleString("vi-VN")} cấu hình laptop trong dữ liệu`
-        : "Hỏi giá, cấu hình, so sánh";
+      if (info.so_laptop) {
+        const n = info.so_laptop.toLocaleString("vi-VN");
+        $("data-line").textContent = `${n} cấu hình laptop trong dữ liệu`;
+        $("welcome-lead").textContent = `Hỏi bằng câu thường ngày. Mình tìm trong ${n} cấu hình laptop, rồi đưa các máy phù hợp vào bảng để bạn so sánh.`;
+      }
       if (info.llm_mode === "mock") {
         banner.textContent = "Đang chạy thử nghiệm: lời trả lời chưa do AI thật viết. Bảng máy vẫn lấy từ dữ liệu.";
         banner.hidden = false;
@@ -489,26 +566,13 @@ function init() {
       banner.textContent = e.message; banner.className = "banner error"; banner.hidden = false;
     }
   }
-  async function restoreHistory() {
-    if (!sessionId) return;
-    try {
-      const data = await api(`/history/${encodeURIComponent(sessionId)}`);
-      const msgs = Array.isArray(data.messages) ? data.messages : [];
-      if (!msgs.length) { clearSession(); return; }
-      showEmpty(false);
-      for (const m of msgs) {
-        log.append(m.role === "user" ? userRow(m.content) : botRow(h("div", { class: "reply" }, richText(m.content))));
-      }
-      newBtn.disabled = false;
-      stage.scrollTop = stage.scrollHeight;
-    } catch { /* lỗi khôi phục không quan trọng: hiện màn hình đầu */ }
-  }
-  updateGuide();
-  (async () => { await loadHealth(); await restoreHistory(); })();
+  buildPickers();
+  startNew({ focus: false });
+  loadHealth();
 }
 
 if (typeof document !== "undefined") init();
 if (typeof module !== "undefined") {
-  module.exports = { formatDate, formatKg, hostOf, composeGuidedQuestion, splitInline, parseBlocks,
-    groupByRequest, sortRows, bestValue, scopeText, errorText, NEEDS, BUDGETS, COLUMNS };
+  module.exports = { formatDate, formatKg, hostOf, composeGuidedQuestion, titleFrom, splitInline, parseBlocks,
+    groupByRequest, sortRows, bestValue, scopeText, errorText, cleanConversations, keepData, NEEDS, BUDGETS, COLUMNS };
 }

@@ -79,7 +79,7 @@ top = db.execute("SELECT h.ten_hang,COUNT(*) c FROM laptop l JOIN hang h ON h.id
 check("Q10 hãng đứng đầu và số mẫu khớp SQL", r["results"] and (r["results"][0]["hang"], r["results"][0]["so_mau"]) == tuple(top))
 
 r = ask("Mình là sinh viên CNTT, cần laptop để code và chạy máy ảo, ngân sách 20 triệu, nên chọn máy nào?")
-check("Q11 gợi ý <=3 máy đúng quy tắc lập trình", 0 < len(r["results"]) <= 3 and all(x["ram_gb"] >= 16 and x["gia_vnd"] <= 20e6 for x in r["results"]))
+check("Q11 gợi ý <=6 máy đúng quy tắc lập trình", 0 < len(r["results"]) <= 6 and all(x["ram_gb"] >= 16 and x["gia_vnd"] <= 20e6 for x in r["results"]))
 check("Q11 có giải thích quy tắc", "RAM từ 16GB" in r["reply"])
 
 r = ask("Cần máy mỏng nhẹ mang đi học, pin trâu, đừng đắt quá.")

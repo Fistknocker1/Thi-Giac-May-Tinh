@@ -120,7 +120,7 @@ def parse_intent(message: str, brands: list[str], con) -> dict:
     m_uc = re.sub(r"card\s*(?:đồ họa|rời)", " ", m)  # 'card đồ họa' là thông số, không phải nhu cầu
     for uc, words in USE_CASE_WORDS:
         if any(w in m_uc for w in words):
-            out["use_case"], out["limit"] = uc, 3
+            out["use_case"], out["limit"] = uc, 6
             break
 
     # --- tên model cụ thể

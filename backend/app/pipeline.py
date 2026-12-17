@@ -88,12 +88,16 @@ def render_plain(payload: dict) -> str:
         lines.append("Không có đúng model bạn hỏi; đây là các model gần giống nhất trong dữ liệu:")
     elif payload["loai"] == "tim_kiem" and payload["tong_so_may_phu_hop"]:
         lines.append(f"Có {payload['tong_so_may_phu_hop']} cấu hình phù hợp ({payload['bo_loc_da_ap_dung']}). "
-                     f"Đây là {payload['so_dong_hien_thi']} máy tiêu biểu:")
-    for r in payload["ket_qua"]:
+                     f"Đây là {min(3, payload['so_dong_hien_thi'])} máy nổi bật:")
+    rows = payload["ket_qua"]
+    shown = rows if payload["loai"] != "tim_kiem" else rows[:3]   # so sánh: nêu đủ; tìm kiếm: 3 máy, còn lại xem bảng
+    for r in shown:
         kg = f"{r['can_nang_kg']} kg" if r["can_nang_kg"] else "chưa có dữ liệu cân nặng"
         tag = f"[{r['yeu_cau']}] " if r.get("yeu_cau") else ""
         lines.append(f"- {tag}{r['ten_model']}: CPU {r['cpu']}, RAM {r['ram_gb']}GB, "
                      f"{r['o_cung'] or 'chưa có dữ liệu ổ cứng'}, {kg}, giá {r['gia_hien_thi']}")
+    if len(rows) > len(shown):
+        lines.append(f"Còn {len(rows) - len(shown)} máy khác trong bảng so sánh bên dưới.")
     lines += [f"Lưu ý: {n}" for n in payload["ghi_chu"]]
     if payload["quy_tac_nhu_cau"]:
         (uc, mo_ta), = payload["quy_tac_nhu_cau"].items()

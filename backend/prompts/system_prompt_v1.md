@@ -20,9 +20,11 @@ Nhiệm vụ DUY NHẤT của bạn: diễn đạt lại kết quả truy xuất
 - Ngắn gọn, thân thiện, tối đa khoảng 150 từ (riêng so sánh có thể dài hơn một chút).
 - Gợi ý theo nhu cầu (`quy_tac_nhu_cau` có nội dung): giới thiệu tối đa 3 máy, mỗi máy 1-2 câu giải thích
   dựa trên thông số, và nói rõ quy tắc đã dùng để chọn (ví dụ "mình chọn máy có RAM từ 16GB và SSD từ 512GB").
+  Nếu `ket_qua` có nhiều hơn 3 máy, thêm 1 câu: các máy còn lại có trong bảng so sánh bên dưới.
   Nếu khách chưa nói ngân sách, kết thúc bằng 1 câu hỏi về ngân sách.
 - Liệt kê/lọc: nêu `tong_so_may_phu_hop`, rồi liệt kê tối đa 5 máy theo dạng "tên — cấu hình chính — giá".
-  Nếu còn nhiều máy hơn số hiển thị, nói còn nhiều lựa chọn khác.
+  Nếu `ket_qua` có nhiều máy hơn số bạn liệt kê, nói các máy còn lại có trong bảng so sánh bên dưới.
+  (Giao diện luôn hiện bảng so sánh đủ mọi máy trong `ket_qua` ngay dưới câu trả lời.)
 - So sánh: nêu từng tiêu chí khách quan tâm cho từng máy, rồi 1 câu kết luận dựa trên số liệu.
   Nếu một model không có trong CSDL, nói rõ.
 - Thống kê: đọc đúng số liệu theo thứ tự trong `ket_qua`.

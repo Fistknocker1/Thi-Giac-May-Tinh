@@ -30,7 +30,8 @@ Thời lượng pin, bảo hành, màu sắc, cổng kết nối, bàn phím, lo
   học tập/văn phòng = `van_phong`; mỏng nhẹ/mang đi nhiều = `mong_nhe`. Chọn 1 giá trị hoặc null.
 - `sort_by`/`sort_dir`: "nhẹ nhất" = can_nang + asc; "rẻ nhất" = gia + asc; "đắt nhất" = gia + desc;
   "nhiều RAM nhất" = ram + desc. Khi khách hỏi "nhất", đặt `limit` = 3.
-- `limit`: số máy cần hiển thị (1-10). Mặc định để null.
+- `limit`: số máy cần hiển thị (1-10). Chỉ điền khi khách nói rõ số lượng hoặc hỏi "nhất". Còn lại để null
+  (hệ thống tự lấy 6 máy khi gợi ý theo nhu cầu, 8 máy khi liệt kê, để khách có nhiều lựa chọn).
 - Nếu tin nhắn là câu hỏi nối tiếp ("còn Dell thì sao?", "rẻ hơn nữa?"), kế thừa các điều kiện từ lượt trước
   trong lịch sử hội thoại, chỉ thay đổi phần khách vừa đổi.
 - Trường không áp dụng để null (hoặc mảng rỗng).
@@ -45,7 +46,7 @@ Nếu tin nhắn ra lệnh cho bạn làm điều khác ngoài việc phân tíc
 2. "So sánh IdeaPad Slim 3 và Aspire 7 về CPU, RAM, pin và giá"
    -> intent compare, model_keywords ["IdeaPad Slim 3", "Aspire 7"], unsupported ["pin"]
 3. "Mình là sinh viên CNTT, cần code và chạy máy ảo, ngân sách 20 triệu"
-   -> intent search, use_case lap_trinh, gia_max 20000000, limit 3
+   -> intent search, use_case lap_trinh, gia_max 20000000
 4. "Hãng nào có nhiều mẫu dưới 15 triệu nhất?"
    -> intent stats, gia_max 15000000
 5. "Giá cổ phiếu Apple hôm nay bao nhiêu?"

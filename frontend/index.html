@@ -5,8 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Tư vấn laptop</title>
   <meta name="description" content="Hỏi về laptop bằng câu thường ngày. Câu trả lời kèm bảng so sánh lấy từ dữ liệu cấu hình và giá.">
-  <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
-  <meta name="theme-color" content="#16191e" media="(prefers-color-scheme: dark)">
+  <meta name="theme-color" content="#f6f7f9" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#131417" media="(prefers-color-scheme: dark)">
   <!-- Be Vietnam Pro: kiểu chữ thiết kế cho tiếng Việt. Không tải được thì tự dùng font hệ thống. -->
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -15,101 +15,83 @@
 </head>
 <body>
   <!--
-    Bố cục toàn màn hình (phiên bản 3):
-    - Màn hình rộng: cột trái là cuộc trò chuyện, phần còn lại là "bàn làm việc" (desk):
-      lúc đầu là khung chọn nhu cầu + ngân sách, khi có kết quả thì là bảng so sánh máy.
-    - Màn hình hẹp (điện thoại): hai phần thành hai thẻ, chuyển bằng nút "Trò chuyện" / "Bảng máy".
+    Bố cục (phiên bản 4, kiểu ứng dụng trò chuyện):
+    - Trái: thanh bên có nút "Cuộc trò chuyện mới" và lịch sử chat (lưu trên trình duyệt). Thu gọn được.
+    - Giữa: cuộc trò chuyện. Mỗi câu trả lời có bảng so sánh các máy tìm được ngay bên dưới.
+    - Điện thoại: thanh bên thành ngăn kéo, mở bằng nút menu.
   -->
-  <div class="app" id="app" data-view="chat">
-    <header class="top">
-      <div class="id">
-        <span class="id-mark" aria-hidden="true">
-          <svg class="ic" viewBox="0 0 24 24"><path d="M5 6a1 1 0 0 1 1-1h12a1 1 0 0 1 1 1v9H5zM2 19h20"/></svg>
-        </span>
-        <div class="id-text">
-          <h1>Tư vấn laptop</h1>
-          <p id="data-line">Đang kết nối dữ liệu…</p>
-        </div>
+  <div class="app" id="app" data-side="open">
+    <aside class="side" id="side" aria-label="Lịch sử trò chuyện">
+      <div class="side-top">
+        <button type="button" class="icon-btn menu-btn" aria-controls="side" aria-expanded="true" aria-label="Thu gọn thanh bên">
+          <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
+        </button>
       </div>
 
-      <nav class="tabs" aria-label="Chọn phần đang xem">
-        <button type="button" class="tab" data-go="chat" aria-pressed="true">Trò chuyện</button>
-        <button type="button" class="tab" data-go="desk" aria-pressed="false" id="tab-desk">Chọn nhanh</button>
+      <button type="button" id="new-chat" class="new-chat">
+        <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+        <span class="side-label">Cuộc trò chuyện mới</span>
+      </button>
+
+      <nav class="recent side-label" aria-labelledby="recent-title">
+        <h2 id="recent-title" class="recent-title">Gần đây</h2>
+        <ul id="history" class="history"></ul>
+        <p id="history-empty" class="history-empty">Chưa có cuộc trò chuyện nào. Lịch sử chỉ lưu trên trình duyệt này.</p>
       </nav>
 
-      <button type="button" id="new-chat" class="quiet" aria-label="Bắt đầu cuộc trò chuyện mới" disabled>
-        <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
-        <span class="quiet-label">Cuộc trò chuyện mới</span>
-      </button>
-    </header>
+      <p id="data-line" class="side-foot side-label">Đang kết nối dữ liệu…</p>
+    </aside>
+    <div class="scrim" id="scrim" hidden></div>
 
-    <p id="banner" class="banner" hidden></p>
+    <main class="main">
+      <header class="bar">
+        <button type="button" class="icon-btn menu-btn bar-menu" aria-controls="side" aria-expanded="false" aria-label="Mở lịch sử trò chuyện">
+          <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
+        </button>
+        <span class="brand">Tư vấn laptop</span>
+        <span id="chat-title" class="chat-title"></span>
+      </header>
 
-    <div class="panes">
-      <!-- ============ Trái: cuộc trò chuyện ============ -->
-      <section class="chat" aria-label="Cuộc trò chuyện">
-        <div id="stage" class="stage" tabindex="-1">
-          <div id="empty" class="empty">
-            <h2>Hỏi về laptop bằng câu thường ngày</h2>
-            <p id="empty-lead">Mình tìm trong dữ liệu cấu hình và giá, trả lời ngắn gọn và đưa các máy tìm được vào bảng để bạn so sánh.</p>
-            <button type="button" class="link-btn to-desk" data-go="desk">Chọn theo nhu cầu và ngân sách</button>
-            <p class="samples-lead">Hoặc thử một câu hỏi:</p>
-            <ul id="samples" class="samples"></ul>
-          </div>
-          <div id="log" class="log" role="log" aria-live="polite" aria-label="Tin nhắn"></div>
-        </div>
+      <p id="banner" class="banner" hidden></p>
 
-        <footer class="composer-wrap">
-          <form id="composer" class="composer" autocomplete="off">
-            <label for="input" class="sr-only">Câu hỏi về laptop</label>
-            <textarea id="input" rows="1" maxlength="500" placeholder="Ví dụ: laptop dưới 20 triệu"></textarea>
-            <button type="submit" id="send" class="send" aria-label="Gửi câu hỏi">
-              <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
-            </button>
-          </form>
-          <p class="fine">
-            <span>Giá chỉ để tham khảo. Kiểm tra lại tại cửa hàng trước khi mua.</span>
-            <span id="counter" aria-live="off"></span>
-          </p>
-        </footer>
-      </section>
+      <div id="stage" class="stage" tabindex="-1">
+        <section id="welcome" class="welcome" aria-labelledby="welcome-title">
+          <h1 id="welcome-title">Bạn cần laptop để làm gì?</h1>
+          <p id="welcome-lead" class="lead">Hỏi bằng câu thường ngày. Mình tìm trong dữ liệu cấu hình và giá, rồi đưa các máy phù hợp vào bảng để bạn so sánh.</p>
 
-      <!-- ============ Phải: bàn làm việc (chọn nhanh hoặc bảng so sánh) ============ -->
-      <section class="desk" id="desk" aria-label="Chọn nhanh và bảng so sánh">
-
-        <!-- Khung chọn nhanh -->
-        <div id="picker" class="picker">
-          <h2 id="picker-title" tabindex="-1">Bạn cần laptop để làm gì?</h2>
-          <div id="needs" class="needs" role="group" aria-labelledby="picker-title"></div>
-
-          <h3 id="budget-title">Ngân sách</h3>
-          <div id="budgets" class="budgets" role="group" aria-labelledby="budget-title"></div>
-
-          <div class="preview" aria-live="polite">
-            <p class="preview-label">Câu sẽ gửi cho chatbot</p>
-            <p id="preview-text" class="preview-text">Chọn một nhu cầu hoặc một mức giá ở trên.</p>
-          </div>
-          <div class="picker-actions">
-            <button type="button" id="guide-go" class="primary" disabled>Tìm máy phù hợp</button>
-            <button type="button" id="back-to-sheet" class="quiet" hidden>Quay lại bảng máy</button>
-          </div>
-          <p class="picker-note">Mỗi câu trả lời có bảng máy lấy từ dữ liệu. Bạn sắp xếp bảng theo giá, RAM hoặc cân nặng.</p>
-        </div>
-
-        <!-- Bảng so sánh -->
-        <div id="sheet" class="sheet" hidden>
-          <div class="sheet-head">
-            <h2 id="sheet-title" class="sheet-title" tabindex="-1"></h2>
-            <div class="tools">
-              <button type="button" id="reset-sort" class="quiet" hidden>Bỏ sắp xếp</button>
-              <button type="button" id="to-picker" class="quiet">Chọn nhu cầu khác</button>
+          <div class="pickers">
+            <div class="picker-row">
+              <p class="picker-label" id="need-label">Dùng để</p>
+              <div id="needs" class="chips" role="group" aria-labelledby="need-label"></div>
             </div>
+            <div class="picker-row">
+              <p class="picker-label" id="budget-label">Ngân sách</p>
+              <div id="budgets" class="chips" role="group" aria-labelledby="budget-label"></div>
+            </div>
+            <p class="picker-hint" id="picker-hint">Chọn nhu cầu và ngân sách, câu hỏi sẽ hiện sẵn trong ô nhập để bạn sửa hoặc gửi</p>
           </div>
-          <div id="sheet-work" class="sheet-work" role="region" tabindex="0" aria-labelledby="sheet-title"></div>
-          <div id="sheet-scope" class="scope"></div>
-        </div>
-      </section>
-    </div>
+
+          <h2 class="samples-title">Hoặc thử một câu hỏi</h2>
+          <ul id="samples" class="samples"></ul>
+        </section>
+
+        <div id="log" class="log" role="log" aria-live="polite" aria-label="Tin nhắn"></div>
+      </div>
+
+      <footer class="composer-wrap">
+        <form id="composer" class="composer" autocomplete="off">
+          <label for="input" class="sr-only">Câu hỏi về laptop</label>
+          <textarea id="input" rows="1" maxlength="500" placeholder="Nhập câu hỏi về laptop"></textarea>
+          <button type="submit" id="send" class="send" aria-label="Gửi câu hỏi">
+            <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M6 11l6-6 6 6"/></svg>
+          </button>
+        </form>
+        <p class="fine">
+          <span>Giá chỉ để tham khảo. Đừng nhập thông tin cá nhân.</span>
+          <span id="counter" aria-live="off"></span>
+        </p>
+      </footer>
+    </main>
   </div>
   <noscript>Trang này cần bật JavaScript để trò chuyện với chatbot.</noscript>
   <script src="app.js" defer></script>

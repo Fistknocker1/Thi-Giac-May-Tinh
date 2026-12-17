@@ -59,7 +59,7 @@ class Intent:
     use_case: str | None = None
     sort_by: str | None = None
     sort_dir: str = "asc"
-    limit: int = 5
+    limit: int = 8
     unsupported: list = field(default_factory=list)
     clarify_question: str | None = None
 
@@ -134,7 +134,9 @@ def normalize_intent(raw: dict, brands: list[str]) -> Intent:
     it.sort_by = raw.get("sort_by") if raw.get("sort_by") in SORT_COLUMNS else None
     it.sort_dir = "desc" if raw.get("sort_dir") == "desc" else "asc"
     lim = _num(raw.get("limit"), 1, 10, as_int=True)
-    it.limit = lim or 5
+    # Không ghi số lượng: gợi ý theo nhu cầu lấy 6 máy, liệt kê/lọc lấy 8 máy, để khách có nhiều lựa chọn.
+    # Lời đáp chỉ nêu vài máy nổi bật; giao diện hiện đủ các máy trong bảng so sánh.
+    it.limit = lim or (6 if it.use_case else 8)
 
     for u in (raw.get("unsupported") or [])[:5]:
         u = _clean_text(u, 40)
