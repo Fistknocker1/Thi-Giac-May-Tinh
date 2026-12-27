@@ -56,7 +56,8 @@ class ChatResponse(BaseModel):
     results: list[dict] = []
     tong_so_phu_hop: int | None = None
     nguon: str | None = None
-    ngay_thu_thap: str | None = None
+    ngay_thu_thap: str | None = None   # ngày cũ nhất trong các máy đang hiển thị
+    ngay_moi_nhat: str | None = None   # khác ngày trên nếu bảng có máy thuộc nhiều đợt thu thập
     tai_lieu: list[dict] = []          # nguồn trong kho kiến thức (chỉ có ở câu hỏi kiến thức)
     su_dung: dict | None = None        # token và chi phí ước tính của câu hỏi này
 
@@ -88,7 +89,8 @@ def chat(req: ChatRequest):
     sessions.append(sid, "user", req.message)
     sessions.append(sid, "assistant", result["reply"])
     return ChatResponse(session_id=sid, **{k: result[k] for k in
-                        ("reply", "intent", "results", "tong_so_phu_hop", "nguon", "ngay_thu_thap")},
+                        ("reply", "intent", "results", "tong_so_phu_hop", "nguon", "ngay_thu_thap",
+                         "ngay_moi_nhat")},
                         tai_lieu=result.get("tai_lieu", []), su_dung=result.get("su_dung"))
 
 

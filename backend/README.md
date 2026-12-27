@@ -22,6 +22,8 @@ cp .env.example .env        # Windows: copy .env.example .env
 
 Điều kiện: đã có `laptop-chatbot/02_Data/laptop.db` (chạy `python load_data.py` trong 02_Data).
 
+Thêm máy mới mà không đụng dữ liệu cũ: đặt file CSV vào `02_Data/bo_sung/` rồi chạy `python them_du_lieu.py` trong 02_Data.
+
 ## Chạy thử
 
 ```bash

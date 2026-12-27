@@ -6,7 +6,7 @@ AI không trả lời theo trí nhớ, nên giảm được việc bịa thông 
 ## Dự án có hai kiểu tìm kiếm
 
 ```
-                          +-- hỏi về MÁY -------> SQL trên laptop.db (1.552 cấu hình) --+
+                          +-- hỏi về MÁY -------> SQL trên laptop.db (1.752 cấu hình) --+
 Câu hỏi -> phân loại -----|                                                            |--> AI diễn đạt -> trả lời
                           +-- hỏi về KIẾN THỨC -> BM25 trên kho tài liệu (37 đoạn) ----+
                                      không tìm thấy gì -> câu trả lời cố định, không gọi AI diễn đạt

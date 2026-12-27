@@ -47,7 +47,7 @@ print("=" * 70, "\nA. 15 CÂU HỎI MẪU\n" + "=" * 70)
 r = ask("Laptop Lenovo IdeaPad Slim 3 có CPU, RAM và ổ cứng như thế nào?")
 check("Q01 tra cứu: có kết quả, đúng model", r["results"] and all("IdeaPad Slim 3" in x["ten_model"] for x in r["results"]))
 
-r = ask("Laptop Acer Gaming Aspire 7 giá bao nhiêu và nặng mấy kg?")
+r = ask("Laptop Razer Blade 16 giá bao nhiêu và nặng mấy kg?")
 check("Q02 model không có trong CSDL: không bịa, trả 'không tìm thấy'", not r["results"] and "không tìm thấy" in r["reply"])
 
 r = ask("Hãng Lenovo có những dòng laptop nào?")
@@ -406,6 +406,47 @@ check("bản rút gọn vẫn có giá để AI nêu", all(x["gia_hien_thi"] and
 check("AI được phép chọn ý định knowledge", "knowledge" in INTENT_SCHEMA["properties"]["intent"]["enum"] and "knowledge" in INTENTS)
 llm._client = _orig_client
 llm._reset_learned(); toi_uu.CACHE.clear()
+
+print("\n" + "=" * 70, "\nG. BỔ SUNG DỮ LIỆU THEO ĐỢT\n" + "=" * 70)
+import csv                                            # noqa: E402
+import shutil                                         # noqa: E402
+import sqlite3                                        # noqa: E402
+import sys                                            # noqa: E402
+import tempfile                                       # noqa: E402
+
+DATA = Path(_config.PROJECT_DIR) / "02_Data"
+sys.path.insert(0, str(DATA))
+import them_du_lieu as tdl                            # noqa: E402
+from app.db import get_dates                          # noqa: E402
+from app.pipeline import cau_gia                      # noqa: E402
+
+with tempfile.TemporaryDirectory() as tmp:            # làm trên bản sao, không đụng CSDL thật
+    shutil.copy2(DATA / "laptop.db", Path(tmp) / "x.db")
+    c = sqlite3.connect(Path(tmp) / "x.db")
+    truoc = c.execute("SELECT * FROM laptop ORDER BY id").fetchall()
+    cot = [r[1] for r in c.execute("PRAGMA table_info(laptop)")]
+    mau_cu = dict(zip(cot, truoc[0]))
+    mau = dict(mau_cu)
+    mau.update(hang="Hãng Thử", ten_model="Máy thử", can_nang_kg=None, nguon_url="https://example.com/may-thu", ngay_thu_thap="2030-01-01")
+    del mau["id"], mau["hang_id"]
+    with open(Path(tmp) / "thu.csv", "w", encoding="utf-8-sig", newline="") as f:
+        w = csv.DictWriter(f, fieldnames=list(mau)); w.writeheader(); w.writerow(mau)
+    goc, tdl.CSV_DIR = tdl.CSV_DIR, Path(tmp)
+    lan1, lan2 = tdl.them(c), tdl.them(c)
+    tdl.CSV_DIR = goc
+    sau = c.execute("SELECT * FROM laptop ORDER BY id").fetchall()
+    check("thêm đúng 1 máy, chạy lại không thêm trùng", lan1 == (1, 0) and lan2 == (0, 1))
+    check("dòng cũ và các cột giữ nguyên", sau[:len(truoc)] == truoc and [r[1] for r in c.execute("PRAGMA table_info(laptop)")] == cot)
+    check("ô trống trong CSV -> NULL", dict(zip(cot, sau[-1]))["can_nang_kg"] is None)
+    c.close()
+    S_X = dataclasses.replace(S, db_path=Path(tmp) / "x.db")
+    con_x = connect(S_X.db_path)
+    d = get_dates(con_x, [truoc[0][0], sau[-1][0]])
+    con_x.close()
+check("máy thuộc 2 đợt -> nêu cả 2 ngày, không gán ngày mới cho giá cũ",
+      d == {"ngay_thu_thap": mau_cu["ngay_thu_thap"], "ngay_moi_nhat": "2030-01-01"}, str(d))
+check("câu nhắc giá: 1 ngày và 2 ngày", cau_gia("2026-11-15", "2026-11-15") == "giá tham khảo tại ngày 15/11/2026"
+      and cau_gia("2026-11-15", "2026-12-27") == "giá tham khảo, ghi nhận từ ngày 15/11/2026 đến ngày 27/12/2026")
 
 print(f"\nKẾT QUẢ: {passed} đạt, {failed} lỗi")
 sys.exit(1 if failed else 0)

@@ -149,9 +149,11 @@ function scopeText(data, shown) {              // dòng chú thích dưới bả
   const total = data.tong_so_phu_hop;
   const count = total && total > shown ? `${shown} trong ${total} cấu hình phù hợp.` : `${shown} máy.`;
   const date = formatDate(data.ngay_thu_thap);
+  const newest = formatDate(data.ngay_moi_nhat);
+  const when = newest && newest !== date ? `từ ${date} đến ${newest}` : `ngày ${date}`;
   const src = hostOf(data.nguon);
   const price = date
-    ? `Giá tham khảo ngày ${date}${src ? `, nguồn ${src}` : ""}.`
+    ? `Giá tham khảo ${when}${src ? `, nguồn ${src}` : ""}.`
     : `Giá tham khảo${src ? `, nguồn ${src}` : ""} (chưa ghi ngày thu thập).`;
   return `${count} ${price}`;
 }
@@ -199,6 +201,7 @@ function keepData(data) {                      // phần của câu trả lời 
     tong_so_phu_hop: data.tong_so_phu_hop ?? null,
     nguon: data.nguon ?? null,
     ngay_thu_thap: data.ngay_thu_thap ?? null,
+    ngay_moi_nhat: data.ngay_moi_nhat ?? null,
     su_dung: keepUsage(data.su_dung),
   };
 }

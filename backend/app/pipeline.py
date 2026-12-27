@@ -7,7 +7,7 @@ import time
 
 from . import llm, rag, toi_uu, usage
 from .config import Settings, get_settings
-from .db import connect, get_meta, list_brands
+from .db import connect, get_dates, get_meta, list_brands
 from .guard import check_message
 from .llm import LLMError
 from .search import (USE_CASE_RULES, SearchResult, describe_filters, has_constraints,
@@ -35,7 +35,9 @@ def fmt_ngay(d: str | None) -> str | None:
     return f"{m[3]}/{m[2]}/{m[1]}" if m else d
 
 
-def cau_gia(d: str | None) -> str:
+def cau_gia(d: str | None, moi: str | None = None) -> str:
+    if d and moi and moi != d:
+        return f"giá tham khảo, ghi nhận từ ngày {fmt_ngay(d)} đến ngày {fmt_ngay(moi)}"
     return f"giá tham khảo tại ngày {fmt_ngay(d)}" if d else "giá tham khảo (chưa ghi nhận ngày thu thập)"
 
 
@@ -47,7 +49,8 @@ def clean_message(message: str, max_chars: int) -> str:
 def _simple(kind: str, text: str, meta: dict | None = None) -> dict:
     meta = meta or {}
     return {"reply": text, "intent": kind, "results": [], "tong_so_phu_hop": None,
-            "nguon": meta.get("nguon"), "ngay_thu_thap": meta.get("ngay_thu_thap")}
+            "nguon": meta.get("nguon"), "ngay_thu_thap": meta.get("ngay_thu_thap"),
+            "ngay_moi_nhat": meta.get("ngay_moi_nhat")}
 
 
 def _no_result_message(it, res: SearchResult) -> str:
@@ -78,7 +81,7 @@ def build_payload(it, res: SearchResult, meta: dict) -> dict:
         "ghi_chu": notes,
         "ket_qua": res.rows,
         "nguon": meta.get("nguon"),
-        "cau_nhac_gia": cau_gia(meta.get("ngay_thu_thap")),
+        "cau_nhac_gia": cau_gia(meta.get("ngay_thu_thap"), meta.get("ngay_moi_nhat")),
     }
 
 
@@ -187,6 +190,9 @@ def _handle(message: str, history: list[dict], settings: Settings) -> dict:
             return _simple("clarify", it.clarify_question or MSG_CLARIFY, meta)
 
         res = run_intent(con, it)
+        ids = [r["id"] for r in res.rows if "id" in r]
+        if ids:
+            meta.update(get_dates(con, ids))
     finally:
         con.close()
 
@@ -206,7 +212,8 @@ def _handle(message: str, history: list[dict], settings: Settings) -> dict:
     log.info("intent=%s filters=[%s] rows=%d total=%s %.0fms", kind, describe_filters(it),
              len(res.rows), res.total, (time.perf_counter() - t0) * 1000)
     out = {"reply": reply, "intent": kind, "results": res.rows, "tong_so_phu_hop": res.total,
-           "nguon": meta.get("nguon"), "ngay_thu_thap": meta.get("ngay_thu_thap"), "_luu_duoc": luu_duoc}
+           "nguon": meta.get("nguon"), "ngay_thu_thap": meta.get("ngay_thu_thap"),
+           "ngay_moi_nhat": meta.get("ngay_moi_nhat"), "_luu_duoc": luu_duoc}
     if settings.debug:
         out["debug_intent"] = vars(it)
     return out

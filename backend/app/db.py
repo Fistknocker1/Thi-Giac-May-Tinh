@@ -23,6 +23,15 @@ def list_brands(con: sqlite3.Connection) -> list[str]:
 def get_meta(con: sqlite3.Connection) -> dict:
     """Nguồn và ngày thu thập dữ liệu (để chatbot nói 'giá tham khảo tại ngày ...')."""
     r = con.execute(
-        "SELECT COUNT(*) AS n, MAX(nguon_url) AS nguon, MAX(ngay_thu_thap) AS ngay FROM laptop"
+        "SELECT COUNT(*) AS n, MIN(nguon_url) AS nguon, MIN(ngay_thu_thap) AS cu, "
+        "MAX(ngay_thu_thap) AS moi FROM laptop"
     ).fetchone()
-    return {"so_laptop": r["n"], "nguon": r["nguon"], "ngay_thu_thap": r["ngay"]}
+    return {"so_laptop": r["n"], "nguon": r["nguon"], "ngay_thu_thap": r["cu"], "ngay_moi_nhat": r["moi"]}
+
+
+def get_dates(con: sqlite3.Connection, ids: list[int]) -> dict:
+    """Ngày thu thập cũ nhất và mới nhất của ĐÚNG các máy sắp hiển thị (dữ liệu được bổ sung theo nhiều đợt)."""
+    marks = ",".join("?" * len(ids))
+    r = con.execute(f"SELECT MIN(ngay_thu_thap) AS cu, MAX(ngay_thu_thap) AS moi FROM laptop WHERE id IN ({marks})",
+                    ids).fetchone()
+    return {"ngay_thu_thap": r["cu"], "ngay_moi_nhat": r["moi"]}

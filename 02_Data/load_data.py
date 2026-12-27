@@ -1,5 +1,5 @@
 """
-load_data.py : đọc Final.xlsx -> làm sạch -> nạp vào SQLite (laptop.db)
+load_data.py : đọc Final.xlsx -> làm sạch -> nạp vào SQLite (laptop.db), rồi nạp thêm các file trong bo_sung/
 
 Cách chạy (trong thư mục 02_Data):
     pip install pandas openpyxl
@@ -13,6 +13,8 @@ import sys
 from pathlib import Path
 
 import pandas as pd
+
+from them_du_lieu import them
 
 sys.stdout.reconfigure(encoding="utf-8")  # để in tiếng Việt không bị lỗi trên Windows
 
@@ -149,6 +151,13 @@ def main():
           "OK" if n_db == len(df) else "LỆCH SỐ DÒNG!")
     print(" - Khóa ngoại :", "OK" if not loi_fk else f"LỖI {loi_fk}")
     print(f" - File CSDL  : {DB_PATH}")
+
+    # Nạp thêm các đợt bổ sung trong thư mục bo_sung/ (nếu không, dựng lại CSDL sẽ làm mất chúng)
+    con = sqlite3.connect(DB_PATH)
+    con.execute("PRAGMA foreign_keys = ON")
+    n_them, _ = them(con)
+    con.close()
+    print(f" - Máy bổ sung: {n_them} dòng (tổng cộng {n_db + n_them})")
     if NGAY_THU_THAP is None:
         print("\nNHẮC: chưa điền NGAY_THU_THAP trong load_data.py. "
               "Hãy điền rồi chạy lại.")
