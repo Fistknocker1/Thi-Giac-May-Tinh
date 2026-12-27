@@ -144,7 +144,7 @@ def fake_compose(message, payload, settings):
     return "CÂU TRẢ LỜI TỪ AI"
 llm.compose_answer = fake_compose
 r = handle_chat("laptop rẻ", [], S_AI)
-check("AI diễn đạt: reply lấy từ AI", r["reply"] == "CÂU TRẢ LỜI TỪ AI")
+check("AI diễn đạt: reply lấy từ AI", r["reply"].split("\nNguồn: LT")[0] == "CÂU TRẢ LỜI TỪ AI")
 check("payload gửi AI không chứa cột nhan_xet / nguồn nhạy cảm", all("nhan_xet" not in x for x in seen["ket_qua"]))
 check("payload có đủ khóa cho system prompt", {"loai", "tong_so_may_phu_hop", "ket_qua", "ghi_chu", "khop_gan_dung", "cau_nhac_gia"} <= set(seen))
 
@@ -310,7 +310,7 @@ llm._reset_learned()
 llm._client, calls = fake_client([Resp(json.dumps({**llm_mock._blank(), "intent": "search", "gia_max": 15000000, "ram_min": 16})),
                                   Resp("TRẢ LỜI TỪ GEMINI")])
 r = handle_chat("laptop dưới 15 triệu ram 16", [], S_GEM)
-check("toàn luồng Gemini: 2 lần gọi AI, kết quả thật từ CSDL", len(calls) == 2 and r["reply"] == "TRẢ LỜI TỪ GEMINI"
+check("toàn luồng Gemini: 2 lần gọi AI, kết quả thật từ CSDL", len(calls) == 2 and r["reply"].startswith("TRẢ LỜI TỪ GEMINI\nNguồn: LT")
       and r["results"] and all(x["gia_vnd"] <= 15_000_000 and x["ram_gb"] >= 16 for x in r["results"]))
 check("lần gọi 2 không gửi response_format (chỉ văn bản)", "response_format" not in calls[1])
 llm._client = _orig_client
@@ -382,7 +382,7 @@ check("sửa kết quả trả về không làm hỏng bộ nhớ đệm", handl
 toi_uu.CACHE.clear(); llm._reset_learned()
 llm._client, calls = fake_client([Resp(SEARCH), Err(500, "boom"), Resp(SEARCH), Resp("OK LẦN 2")])
 handle_chat("máy dưới 15 triệu", [], S_RAG)
-check("câu trả lời dự phòng khi AI lỗi KHÔNG bị lưu", handle_chat("máy dưới 15 triệu", [], S_RAG)["reply"] == "OK LẦN 2")
+check("câu trả lời dự phòng khi AI lỗi KHÔNG bị lưu", handle_chat("máy dưới 15 triệu", [], S_RAG)["reply"].startswith("OK LẦN 2"))
 
 import re                                             # noqa: E402
 from pathlib import Path                              # noqa: E402
@@ -486,6 +486,73 @@ check("tên card không bị ghép vào SQL", "zz" not in " ".join(w_doc) and an
       and chay(gpu_keyword=doc).total == 0)
 check("CPU: 'i7 13620H' và 'Intel i5' đều tìm được", chay(cpu_keyword="i7 13620H").total == dem("cpu LIKE '%i7-13620H%'")
       and chay(cpu_keyword="Intel i5").total == dem("cpu LIKE '%Core i5%'"))
+
+print("\n" + "=" * 70, "\nI. PHIÊN BẢN v0-v6, SỐ TÍNH SẴN, GHI NHỚ, NGUỒN\n" + "=" * 70)
+from dataclasses import fields                        # noqa: E402
+
+from app.phien_ban import PHIEN_BAN                   # noqa: E402
+
+ds = list(PHIEN_BAN.values())
+for truoc_, sau_ in zip(ds, ds[1:]):
+    doi = {f.name for f in fields(sau_) if getattr(truoc_, f.name) != getattr(sau_, f.name)} - {"ma", "thay_doi", "ly_do"}
+    nhom = {"v1": {"prompt", "max_ra_may", "max_ra_kien_thuc"}, "v3": {"top_k", "nguong"}}.get(sau_.ma)
+    check(f"{sau_.ma} chỉ đổi một yếu tố so với {truoc_.ma}", doi == nhom if nhom else len(doi) == 1, str(doi))
+check("TOI_UU=0 chạy đúng cấu hình v0", dataclasses.replace(S, toi_uu=False).ky_thuat.ma == "v0")
+
+c37, c9 = rag.load_chunks(), rag.load_chunks(doan=800)
+check("mỗi đoạn có mã nguồn riêng, metadata không lọt vào nội dung", len({x.id for x in c37}) == len(c37)
+      and all("source_url" not in x.noi_dung for x in c37 + c9) and c37[0].id == "KT01-1")
+check("đoạn 800 token không vượt kích thước", all(len(x.noi_dung) <= 800 * rag.CHARS_PER_TOKEN for x in c9))
+
+UX = "ASUS Zenbook 14 UX3405CA"
+r = chay(model_keywords=[UX], gia_max=32_000_000)
+check("còn dư bao nhiêu tiền: code tính đúng", [x["so_voi_ngan_sach"] for x in r.rows] == ["đủ tiền, dư 410.000đ"], str(r.rows))
+r = chay(model_keywords=[UX], cpu_keyword="Ultra 7", gia_max=32_000_000)
+check("hỏi đích danh máy vượt ngân sách -> vẫn báo giá thật và số tiền thiếu",
+      [x["so_voi_ngan_sach"] for x in r.rows] == ["thiếu 2.690.000đ"] and r.notes, str(r.rows))
+check("tên máy không có thật + ngân sách -> vẫn báo không có", not chay(model_keywords=["Razer Blade 16"], gia_max=32_000_000).rows)
+r = chay(intent="compare", model_keywords=[UX, "HP EliteBook 6 G1I 13"])
+check("so sánh: chênh giá, tổng tiền, chênh cân nặng do code tính", any("rẻ hơn 1.200.000đ" in x for x in r.tinh_san)
+      and any("61.980.000đ" in x for x in r.tinh_san) and any("Zenbook 14 UX3405CA nhẹ hơn 0,1 kg" in x for x in r.tinh_san), str(r.tinh_san))
+check("so sánh có model gần giống -> không tính chênh lệch",
+      not chay(intent="compare", model_keywords=[UX, "Zenbook UX3405CA"]).tinh_san)
+
+r = handle_chat("Cho em link MacBook Neo 13", [], S)
+check("hỏi link -> trả link thật trong CSDL", "https://cellphones.com.vn/macbook-neo-13" in r["reply"])
+check("không hỏi link -> không gửi link cho AI", "http" not in handle_chat("MacBook Neo 13 giá bao nhiêu", [], S)["reply"])
+check("nguồn là mã máy trong CSDL", r["nguon_id"] == ["LT1598", "LT1599"] and "Nguồn: LT1598, LT1599" in r["reply"])
+
+hs = []
+for q in ["Laptop ASUS Zenbook 14 UX3405CA giá bao nhiêu?"] + [f"Laptop Dell dưới {n} triệu" for n in (20, 25, 30, 35)]:
+    r = handle_chat(q, hs, S)
+    hs += [{"role": "user", "content": q}, {"role": "assistant", "content": r["reply"], "ghi_nho": r["ghi_nho"]}]
+
+
+def nhin_thay(ma):
+    s = dataclasses.replace(S_GEM, toi_uu=True, phien_ban=ma, bo_nho_dem=False)
+    llm._reset_learned()
+    llm._client, calls = fake_client([Resp(json.dumps({**llm_mock._blank(), "intent": "recap"})), Resp("TÓM TẮT")])
+    handle_chat("Tóm tắt giúp em", hs, s)
+    return [" ".join(m["content"] for m in c["messages"][1:]) for c in calls], calls
+
+
+n5, n6 = nhin_thay("v5")[0], nhin_thay("v6")[0]
+check("v5 chỉ thấy 3 lượt gần nhất (quên máy đầu tiên)", all("UX3405CA" not in x and "35 triệu" in x for x in n5))
+check("v6 ghi nhớ mọi lượt, có cả giá của máy đầu tiên", all("UX3405CA" in x and "31.590.000đ" in x and "35 triệu" in x for x in n6))
+check("v0 gửi đủ mọi tin nhắn cũ", len(nhin_thay("v0")[1][0]["messages"]) == len(hs) + 2)
+check("chỉ gửi role và content cho nhà cung cấp AI", all(set(m) == {"role", "content"} for c in nhin_thay("v0")[1] for m in c["messages"]))
+check("tóm tắt khi chưa hỏi gì -> không gọi AI để bịa", "chưa có gì" in handle_chat("Tóm tắt giúp em", [], S)["reply"])
+llm._reset_learned()
+llm._client, calls = fake_client([Resp("ok")])
+llm._call(dataclasses.replace(S_GEM, temperature=0), msgs, 100)
+check("khi đo: temperature = 0 được gửi đi", calls[0]["temperature"] == 0)
+llm._client = _orig_client
+llm._reset_learned()
+
+from tools.kiem_tra_testset import kiem_tra            # noqa: E402
+
+loi = kiem_tra()
+check("30 câu kiểm thử: mọi đáp án chuẩn khớp CSDL và kho kiến thức", not loi, str(loi))
 
 print(f"\nKẾT QUẢ: {passed} đạt, {failed} lỗi")
 sys.exit(1 if failed else 0)

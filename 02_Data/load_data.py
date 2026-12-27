@@ -1,5 +1,5 @@
 """
-load_data.py : đọc Final.xlsx -> làm sạch -> nạp vào SQLite (laptop.db), rồi nạp thêm các file trong bo_sung/
+load_data.py : đọc raw/Final.xlsx -> làm sạch -> nạp vào SQLite (laptop.db), rồi nạp thêm các file trong bo_sung/
 
 Cách chạy (trong thư mục 02_Data):
     pip install pandas openpyxl
@@ -20,7 +20,7 @@ sys.stdout.reconfigure(encoding="utf-8")  # để in tiếng Việt không bị 
 
 # ---------------------------------------------------------------- CẤU HÌNH
 BASE_DIR = Path(__file__).parent
-XLSX_PATH = BASE_DIR / "Final.xlsx"
+XLSX_PATH = BASE_DIR / "raw" / "Final.xlsx"          # dữ liệu gốc, không sửa trực tiếp
 SCHEMA_PATH = BASE_DIR / "schema.sql"
 DB_PATH = BASE_DIR / "laptop.db"
 
@@ -45,7 +45,7 @@ def la_gpu_roi(gpu: str) -> int:
 
 def doc_du_lieu() -> pd.DataFrame:
     if not XLSX_PATH.exists():
-        sys.exit(f"Không tìm thấy {XLSX_PATH}. Hãy để file Final.xlsx cạnh file load_data.py.")
+        sys.exit(f"Không tìm thấy {XLSX_PATH}. Hãy để file Final.xlsx trong thư mục 02_Data/raw.")
     df = pd.read_excel(XLSX_PATH, sheet_name=0)
     df.columns = [str(c).strip() for c in df.columns]
 

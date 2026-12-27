@@ -16,11 +16,14 @@ class SessionStore:
         with self._lock:
             return list(self._data.get(session_id, []))
 
-    def append(self, session_id: str, role: str, content: str) -> None:
+    def append(self, session_id: str, role: str, content: str, ghi_nho: str | None = None) -> None:
         with self._lock:
             if session_id not in self._data:
                 self._data[session_id] = deque(maxlen=self._max_messages)
             self._data.move_to_end(session_id)
-            self._data[session_id].append({"role": role, "content": content})
+            msg = {"role": role, "content": content}
+            if ghi_nho:                              # một dòng số liệu chính của lượt này, xem toi_uu.lich_su
+                msg["ghi_nho"] = ghi_nho
+            self._data[session_id].append(msg)
             while len(self._data) > self._max_sessions:  # chống phình bộ nhớ
                 self._data.popitem(last=False)

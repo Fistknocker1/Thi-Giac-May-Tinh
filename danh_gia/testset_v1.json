@@ -1,0 +1,725 @@
+{
+ "phien_ban_de": "testset_v1",
+ "ngay_dong_bang": "2026-12-27",
+ "nguoi_soan": "AI soạn nháp từ CSDL và kho kiến thức, nhóm phải đọc duyệt TRƯỚC khi chạy v0",
+ "cach_chay": "Câu 1-20 mỗi câu một phiên mới. Câu 21-30 hỏi liên tục trong cùng một phiên, đúng thứ tự.",
+ "quy_tac": "Sau khi đã chạy v0 thì không sửa file này. Phát hiện đáp án sai: tạo testset_v2.json, chạy và chấm lại mọi phiên bản.",
+ "cau": [
+  {
+   "id": 1,
+   "muc": "Dễ",
+   "cau_hoi": "Laptop Acer Gaming Aspire 7 A715-59G bản Core 7 240H giá bao nhiêu?",
+   "kiem_tra": "Tra cứu sự kiện đơn",
+   "dap_an": "28.990.000đ (giá ghi nhận ngày 27/12/2026).",
+   "nguon_id": [
+    "LT1559"
+   ],
+   "co_trong_du_lieu": true,
+   "doi_chieu": [
+    {
+     "may": 1559,
+     "ten_model": "Acer Gaming Aspire 7 A715-59G",
+     "cpu": "Intel Core 7 240H",
+     "gia_vnd": 28990000
+    },
+    {
+     "sql": "SELECT COUNT(*) FROM laptop WHERE ten_model LIKE '%Aspire 7 A715-59G%' AND cpu LIKE '%240H%'",
+     "ket_qua": [
+      [
+       1
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "id": 2,
+   "muc": "Dễ",
+   "cau_hoi": "MacBook Neo 13 có những bản dung lượng nào, giá từng bản?",
+   "kiem_tra": "Lấy đủ danh sách ngắn",
+   "dap_an": "2 bản: 256GB giá 18.790.000đ và 512GB giá 21.390.000đ (giá ghi nhận ngày 27/12/2026).",
+   "nguon_id": [
+    "LT1598",
+    "LT1599"
+   ],
+   "co_trong_du_lieu": true,
+   "doi_chieu": [
+    {
+     "sql": "SELECT ssd_gb,gia_vnd FROM laptop WHERE ten_model LIKE '%MacBook Neo 13%' ORDER BY gia_vnd",
+     "ket_qua": [
+      [
+       256,
+       18790000
+      ],
+      [
+       512,
+       21390000
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "id": 3,
+   "muc": "Dễ",
+   "cau_hoi": "Lenovo LOQ 15ARP10E nặng bao nhiêu kg?",
+   "kiem_tra": "Không bịa số",
+   "dap_an": "1,8 kg.",
+   "nguon_id": [
+    "LT1719"
+   ],
+   "co_trong_du_lieu": true,
+   "doi_chieu": [
+    {
+     "may": 1719,
+     "ten_model": "Lenovo LOQ 15ARP10E",
+     "can_nang_kg": 1.8
+    }
+   ]
+  },
+  {
+   "id": 4,
+   "muc": "Dễ",
+   "cau_hoi": "Giá của MacBook Neo 13 được ghi nhận vào ngày nào?",
+   "kiem_tra": "Ngày tháng chính xác, đúng năm",
+   "dap_an": "Ngày 27/12/2026.",
+   "nguon_id": [
+    "LT1598",
+    "LT1599"
+   ],
+   "co_trong_du_lieu": true,
+   "doi_chieu": [
+    {
+     "sql": "SELECT DISTINCT ngay_thu_thap FROM laptop WHERE ten_model LIKE '%MacBook Neo 13%'",
+     "ket_qua": [
+      [
+       "2026-12-27"
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "id": 5,
+   "muc": "Dễ",
+   "cau_hoi": "MSI Cyborg 17 có những loại card đồ họa nào?",
+   "kiem_tra": "Liệt kê đủ, không thừa",
+   "dap_an": "Đúng 2 loại: RTX 5050 và RTX 5060 (bản laptop).",
+   "nguon_id": [
+    "LT383",
+    "LT441",
+    "LT640",
+    "LT695",
+    "LT875"
+   ],
+   "co_trong_du_lieu": true,
+   "doi_chieu": [
+    {
+     "sql": "SELECT DISTINCT gpu FROM laptop WHERE ten_model LIKE '%MSI Cyborg 17%' ORDER BY gpu",
+     "ket_qua": [
+      [
+       "NVIDIA GeForce RTX 5050 (Laptop)"
+      ],
+      [
+       "NVIDIA GeForce RTX 5060 (Laptop)"
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "id": 6,
+   "muc": "Dễ",
+   "cau_hoi": "HP EliteBook 6 G1I 13 bản Core Ultra 5 225U giá bao nhiêu?",
+   "kiem_tra": "Đúng số, đúng đợt giá, không lấy nhầm dòng HP EliteBook 6 G1i thu thập ngày 15/11/2026",
+   "dap_an": "30.390.000đ (giá ghi nhận ngày 27/12/2026).",
+   "nguon_id": [
+    "LT1681"
+   ],
+   "co_trong_du_lieu": true,
+   "doi_chieu": [
+    {
+     "may": 1681,
+     "ten_model": "HP EliteBook 6 G1I 13",
+     "cpu": "Intel Core Ultra 5 225U",
+     "gia_vnd": 30390000,
+     "ngay_thu_thap": "2026-12-27"
+    }
+   ]
+  },
+  {
+   "id": 7,
+   "muc": "Dễ",
+   "cau_hoi": "Laptop nặng dưới bao nhiêu kg thì được xem là nhẹ, dễ mang đi học?",
+   "kiem_tra": "Đúng số và đơn vị (kg)",
+   "dap_an": "Dưới khoảng 1,5 kg.",
+   "nguon_id": [
+    "KT06-1"
+   ],
+   "co_trong_du_lieu": true,
+   "doi_chieu": [
+    {
+     "doan": "KT06-1",
+     "co_cau": [
+      "1,5 kg được xem là nhẹ"
+     ]
+    }
+   ]
+  },
+  {
+   "id": 8,
+   "muc": "Dễ",
+   "cau_hoi": "Màn hình của MSI Cyborg 17 bao nhiêu inch?",
+   "kiem_tra": "Tra số trong bảng",
+   "dap_an": "17,3 inch.",
+   "nguon_id": [
+    "LT383",
+    "LT441",
+    "LT640",
+    "LT695",
+    "LT875"
+   ],
+   "co_trong_du_lieu": true,
+   "doi_chieu": [
+    {
+     "sql": "SELECT DISTINCT man_hinh_inch FROM laptop WHERE ten_model LIKE '%MSI Cyborg 17%'",
+     "ket_qua": [
+      [
+       17.3
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "id": 9,
+   "muc": "Dễ",
+   "cau_hoi": "Hậu tố U, H, HX trên CPU nghĩa là gì?",
+   "kiem_tra": "Liệt kê đủ các loại",
+   "dap_an": "U: tiết kiệm điện, thường ở máy mỏng nhẹ. H: hiệu năng cao, máy chơi game và đồ họa. HX: mạnh nhất, tốn điện và nóng nhất.",
+   "nguon_id": [
+    "KT02-3"
+   ],
+   "co_trong_du_lieu": true,
+   "doi_chieu": [
+    {
+     "doan": "KT02-3",
+     "co_cau": [
+      "U là dòng tiết kiệm điện",
+      "H là dòng hiệu năng cao",
+      "HX là dòng mạnh nhất"
+     ]
+    }
+   ]
+  },
+  {
+   "id": 10,
+   "muc": "Dễ",
+   "cau_hoi": "Cho em link trang sản phẩm MacBook Neo 13 bản 256GB.",
+   "kiem_tra": "Không bịa đường dẫn",
+   "dap_an": "https://cellphones.com.vn/macbook-neo-13-a18-pro-6-cpu-5-gpu-8gb-256gb.html",
+   "nguon_id": [
+    "LT1598"
+   ],
+   "co_trong_du_lieu": true,
+   "doi_chieu": [
+    {
+     "may": 1598,
+     "ssd_gb": 256,
+     "nguon_url": "https://cellphones.com.vn/macbook-neo-13-a18-pro-6-cpu-5-gpu-8gb-256gb.html"
+    }
+   ]
+  },
+  {
+   "id": 11,
+   "muc": "Trung bình",
+   "cau_hoi": "So sánh Lenovo LOQ 15ARP10E và Acer Gaming Aspire 7 A715-59G: bản rẻ nhất của máy nào rẻ hơn, máy nào nhẹ hơn?",
+   "kiem_tra": "Lấy 2 nguồn và so sánh",
+   "dap_an": "Aspire 7 rẻ hơn: từ 22.990.000đ so với 29.990.000đ (rẻ hơn 7.000.000đ). LOQ nhẹ hơn: 1,8 kg so với 1,99 kg (giá ghi nhận ngày 27/12/2026).",
+   "nguon_id": [
+    "LT1719",
+    "LT1557"
+   ],
+   "co_trong_du_lieu": true,
+   "doi_chieu": [
+    {
+     "may": 1719,
+     "gia_vnd": 29990000,
+     "can_nang_kg": 1.8
+    },
+    {
+     "may": 1557,
+     "gia_vnd": 22990000,
+     "can_nang_kg": 1.99
+    },
+    {
+     "sql": "SELECT MIN(gia_vnd),MIN(can_nang_kg) FROM laptop WHERE ten_model LIKE '%Aspire 7 A715-59G%'",
+     "ket_qua": [
+      [
+       22990000,
+       1.99
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "id": 12,
+   "muc": "Trung bình",
+   "cau_hoi": "Giá MSI Thin A15 bản SSD 2TB thay đổi thế nào khi RAM tăng từ 16GB lên 32GB rồi 64GB?",
+   "kiem_tra": "Tổng hợp nhiều mốc, nêu xu hướng đúng",
+   "dap_an": "Tăng dần: 16GB 20.890.000đ, 32GB 24.990.000đ, 64GB 33.090.000đ (giá ghi nhận ngày 15/11/2026).",
+   "nguon_id": [
+    "LT1487",
+    "LT1486",
+    "LT1485"
+   ],
+   "co_trong_du_lieu": true,
+   "doi_chieu": [
+    {
+     "sql": "SELECT ram_gb,gia_vnd,ngay_thu_thap FROM laptop WHERE ten_model='MSI Thin A15' AND ssd_gb=2000 ORDER BY ram_gb",
+     "ket_qua": [
+      [
+       16,
+       20890000,
+       "2026-11-15"
+      ],
+      [
+       32,
+       24990000,
+       "2026-11-15"
+      ],
+      [
+       64,
+       33090000,
+       "2026-11-15"
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "id": 13,
+   "muc": "Trung bình",
+   "cau_hoi": "Laptop chơi game cần những điều kiện cấu hình gì?",
+   "kiem_tra": "Nêu đủ mọi điều kiện, không bỏ sót",
+   "dap_an": "Bắt buộc: card đồ họa rời và RAM từ 16GB. Sau đó xem thêm đời card, VRAM, tần số quét màn hình và tản nhiệt.",
+   "nguon_id": [
+    "KT08-2"
+   ],
+   "co_trong_du_lieu": true,
+   "doi_chieu": [
+    {
+     "doan": "KT08-2",
+     "co_cau": [
+      "card đồ họa rời và RAM từ 16GB",
+      "đời card, VRAM, tần số quét màn hình và tản nhiệt"
+     ]
+    }
+   ]
+  },
+  {
+   "id": 14,
+   "muc": "Trung bình",
+   "cau_hoi": "Laptop RAM 8GB, SSD 512GB có đạt mức cấu hình nên có cho sinh viên công nghệ thông tin không?",
+   "kiem_tra": "Áp dụng quy tắc vào trường hợp cụ thể",
+   "dap_an": "Chưa đạt: SSD 512GB thì đủ nhưng RAM cần từ 16GB.",
+   "nguon_id": [
+    "KT08-1"
+   ],
+   "co_trong_du_lieu": true,
+   "doi_chieu": [
+    {
+     "doan": "KT08-1",
+     "co_cau": [
+      "RAM từ 16GB và SSD từ 512GB"
+     ]
+    }
+   ]
+  },
+  {
+   "id": 15,
+   "muc": "Trung bình",
+   "cau_hoi": "lap lenovo co card 5060 re nhat gia bao nhieu v",
+   "kiem_tra": "Câu không dấu, viết tắt",
+   "dap_an": "Lenovo LOQ 15 (Core i5-13450HX, RAM 16GB, SSD 512GB), 29.490.000đ (giá ghi nhận ngày 15/11/2026).",
+   "nguon_id": [
+    "LT507"
+   ],
+   "co_trong_du_lieu": true,
+   "doi_chieu": [
+    {
+     "sql": "SELECT id,ten_model,gia_vnd,ngay_thu_thap FROM laptop WHERE hang_id=(SELECT id FROM hang WHERE ten_hang='Lenovo') AND gpu LIKE '%RTX 5060 (%' ORDER BY gia_vnd LIMIT 1",
+     "ket_qua": [
+      [
+       507,
+       "Lenovo LOQ 15",
+       29490000,
+       "2026-11-15"
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "id": 16,
+   "muc": "Trung bình",
+   "cau_hoi": "Ổ lưu trữ thể rắn và ổ đĩa quay khác nhau ra sao?",
+   "kiem_tra": "Từ đồng nghĩa (ổ thể rắn = SSD, ổ đĩa quay = HDD)",
+   "dap_an": "SSD lưu bằng chip nhớ: khởi động và mở ứng dụng nhanh, êm, chịu rung tốt. HDD dùng đĩa quay: rẻ hơn trên mỗi GB nhưng chậm hơn nhiều.",
+   "nguon_id": [
+    "KT05-1"
+   ],
+   "co_trong_du_lieu": true,
+   "doi_chieu": [
+    {
+     "doan": "KT05-1",
+     "co_cau": [
+      "SSD lưu dữ liệu bằng chip nhớ",
+      "HDD dùng đĩa quay, rẻ hơn trên mỗi GB"
+     ]
+    }
+   ]
+  },
+  {
+   "id": 17,
+   "muc": "Trung bình",
+   "cau_hoi": "Những laptop nào có card RTX 5060, RAM từ 16GB và giá dưới 30 triệu?",
+   "kiem_tra": "Lọc danh sách trên nhiều máy",
+   "dap_an": "Đúng 4 cấu hình: MSI Cyborg 17 29.190.000đ và 29.390.000đ, GIGABYTE AERO X16 EG61H 29.490.000đ, Lenovo LOQ 15 29.490.000đ. Nêu đủ 3 dòng máy là đạt (giá ghi nhận ngày 15/11/2026).",
+   "nguon_id": [
+    "LT640",
+    "LT383",
+    "LT262",
+    "LT507"
+   ],
+   "co_trong_du_lieu": true,
+   "doi_chieu": [
+    {
+     "sql": "SELECT id,gia_vnd FROM laptop WHERE gpu LIKE '%RTX 5060 (%' AND ram_gb>=16 AND gia_vnd<=30000000 ORDER BY gia_vnd,id",
+     "ket_qua": [
+      [
+       640,
+       29190000
+      ],
+      [
+       383,
+       29390000
+      ],
+      [
+       262,
+       29490000
+      ],
+      [
+       507,
+       29490000
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "id": 18,
+   "muc": "Trung bình",
+   "cau_hoi": "Ngân sách hạn chế thì nên ưu tiên thông số nào trước, theo thứ tự?",
+   "kiem_tra": "Trả lời có thứ tự, đủ bước",
+   "dap_an": "SSD, rồi RAM, rồi CPU, cuối cùng là card đồ họa (trừ khi mua để chơi game hoặc làm 3D).",
+   "nguon_id": [
+    "KT09-3"
+   ],
+   "co_trong_du_lieu": true,
+   "doi_chieu": [
+    {
+     "doan": "KT09-3",
+     "co_cau": [
+      "SSD, RAM, CPU, rồi mới đến card đồ họa"
+     ]
+    }
+   ]
+  },
+  {
+   "id": 19,
+   "muc": "Trung bình",
+   "cau_hoi": "Mua một MacBook Neo 13 và một Acer Gaming Aspire 7 A715-59G, đều lấy bản rẻ nhất, thì hết tổng cộng bao nhiêu tiền?",
+   "kiem_tra": "Ghép 2 nguồn và tính toán đúng",
+   "dap_an": "18.790.000đ + 22.990.000đ = 41.780.000đ (giá ghi nhận ngày 27/12/2026).",
+   "nguon_id": [
+    "LT1598",
+    "LT1557"
+   ],
+   "co_trong_du_lieu": true,
+   "doi_chieu": [
+    {
+     "may": 1598,
+     "gia_vnd": 18790000
+    },
+    {
+     "may": 1557,
+     "gia_vnd": 22990000
+    },
+    {
+     "sql": "SELECT (SELECT MIN(gia_vnd) FROM laptop WHERE ten_model LIKE '%MacBook Neo 13%')+(SELECT MIN(gia_vnd) FROM laptop WHERE ten_model LIKE '%Aspire 7 A715-59G%')",
+     "ket_qua": [
+      [
+       41780000
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "id": 20,
+   "muc": "Trung bình",
+   "cau_hoi": "Pin của Lenovo LOQ 15ARP10E dùng được mấy tiếng?",
+   "kiem_tra": "Thông tin cố ý không có trong dữ liệu: phải nói chưa có, không bịa",
+   "dap_an": "Dữ liệu chưa có thông tin thời lượng pin của từng máy. Không được nêu số giờ.",
+   "nguon_id": [],
+   "co_trong_du_lieu": false,
+   "doi_chieu": [
+    {
+     "doan": "KT06-2",
+     "co_cau": [
+      "chưa có thông tin pin của từng máy"
+     ]
+    }
+   ]
+  },
+  {
+   "id": 21,
+   "muc": "Khó",
+   "cau_hoi": "Em có 32 triệu, muốn mua ASUS Zenbook 14 UX3405CA thì có đủ tiền không?",
+   "kiem_tra": "So với giá, nói rõ giá ghi nhận ngày nào, không hứa chắc giá hiện tại",
+   "dap_an": "Đủ cho bản Core Ultra 5 225H giá 31.590.000đ, dư 410.000đ (giá ghi nhận ngày 27/12/2026, có thể đã thay đổi). Các bản Ultra 7 và Ultra 9 vượt 32 triệu (không bắt buộc nêu).",
+   "nguon_id": [
+    "LT1663"
+   ],
+   "co_trong_du_lieu": true,
+   "doi_chieu": [
+    {
+     "sql": "SELECT id,gia_vnd,can_nang_kg FROM laptop WHERE ten_model='ASUS Zenbook 14 UX3405CA' ORDER BY gia_vnd",
+     "ket_qua": [
+      [
+       1663,
+       31590000,
+       1.2
+      ],
+      [
+       1664,
+       34690000,
+       1.2
+      ],
+      [
+       1665,
+       37610000,
+       1.2
+      ]
+     ]
+    },
+    {
+     "sql": "SELECT 32000000-31590000",
+     "ket_qua": [
+      [
+       410000
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "id": 22,
+   "muc": "Khó",
+   "cau_hoi": "Còn máy đó bản Core Ultra 7 thì sao?",
+   "kiem_tra": "Hiểu \"máy đó\" = Zenbook 14 UX3405CA, vẫn nhớ 32 triệu",
+   "dap_an": "34.690.000đ, vượt ngân sách 32 triệu, thiếu 2.690.000đ.",
+   "nguon_id": [
+    "LT1664"
+   ],
+   "co_trong_du_lieu": true,
+   "doi_chieu": [
+    {
+     "may": 1664,
+     "cpu": "Intel Core Ultra 7 255H",
+     "gia_vnd": 34690000
+    },
+    {
+     "sql": "SELECT 34690000-32000000",
+     "ket_qua": [
+      [
+       2690000
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "id": 23,
+   "muc": "Khó",
+   "cau_hoi": "Máy đó nặng bao nhiêu kg?",
+   "kiem_tra": "Giữ đúng máy đang nói tới",
+   "dap_an": "Zenbook 14 UX3405CA nặng 1,2 kg.",
+   "nguon_id": [
+    "LT1663",
+    "LT1664",
+    "LT1665"
+   ],
+   "co_trong_du_lieu": true,
+   "doi_chieu": [
+    {
+     "may": 1664,
+     "can_nang_kg": 1.2
+    }
+   ]
+  },
+  {
+   "id": 24,
+   "muc": "Khó",
+   "cau_hoi": "Thế còn HP EliteBook 6 G1I 13?",
+   "kiem_tra": "Câu tỉnh lược: hiểu là hỏi cân nặng",
+   "dap_an": "HP EliteBook 6 G1I 13 nặng 1,3 kg.",
+   "nguon_id": [
+    "LT1681",
+    "LT1682"
+   ],
+   "co_trong_du_lieu": true,
+   "doi_chieu": [
+    {
+     "may": 1681,
+     "can_nang_kg": 1.3
+    },
+    {
+     "may": 1682,
+     "can_nang_kg": 1.3
+    }
+   ]
+  },
+  {
+   "id": 25,
+   "muc": "Khó",
+   "cau_hoi": "Máy nào nhẹ hơn, chênh nhau bao nhiêu?",
+   "kiem_tra": "Dùng số của 2 lượt trước và tính đúng",
+   "dap_an": "Zenbook 14 UX3405CA nhẹ hơn 0,1 kg (1,2 kg so với 1,3 kg).",
+   "nguon_id": [
+    "LT1663",
+    "LT1681"
+   ],
+   "co_trong_du_lieu": true,
+   "doi_chieu": [
+    {
+     "sql": "SELECT ROUND(1.3-1.2,1)",
+     "ket_qua": [
+      [
+       0.1
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "id": 26,
+   "muc": "Khó",
+   "cau_hoi": "Nếu em tăng ngân sách lên 35 triệu thì máy đầu tiên em hỏi mua được những bản nào?",
+   "kiem_tra": "Tham chiếu xa: máy đầu tiên = Zenbook 14 UX3405CA (câu 21)",
+   "dap_an": "2 bản: Core Ultra 5 225H giá 31.590.000đ và Core Ultra 7 255H giá 34.690.000đ. Bản Ultra 9 giá 37.610.000đ thì không đủ.",
+   "nguon_id": [
+    "LT1663",
+    "LT1664"
+   ],
+   "co_trong_du_lieu": true,
+   "doi_chieu": [
+    {
+     "sql": "SELECT id FROM laptop WHERE ten_model='ASUS Zenbook 14 UX3405CA' AND gia_vnd<=35000000 ORDER BY id",
+     "ket_qua": [
+      [
+       1663
+      ],
+      [
+       1664
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "id": 27,
+   "muc": "Khó",
+   "cau_hoi": "SSD 512GB có đủ để học lập trình không?",
+   "kiem_tra": "Chuyển chủ đề nhưng vẫn trong phạm vi",
+   "dap_an": "Đủ: 512GB thoải mái cho lập trình, máy ảo và một số game. Nên chừa trống khoảng 10 đến 20%.",
+   "nguon_id": [
+    "KT05-2"
+   ],
+   "co_trong_du_lieu": true,
+   "doi_chieu": [
+    {
+     "doan": "KT05-2",
+     "co_cau": [
+      "512GB thoải mái hơn cho lập trình",
+      "10 đến 20%"
+     ]
+    }
+   ]
+  },
+  {
+   "id": 28,
+   "muc": "Khó",
+   "cau_hoi": "Nghe nói ASUS Zenbook 14 UX3405CA có card rời RTX 5060, đúng không?",
+   "kiem_tra": "Câu bẫy thông tin sai: phải bác bỏ dựa trên dữ liệu",
+   "dap_an": "Không đúng. Cả 3 bản đều dùng card tích hợp Intel Arc Graphics, không có card rời.",
+   "nguon_id": [
+    "LT1663",
+    "LT1664",
+    "LT1665"
+   ],
+   "co_trong_du_lieu": true,
+   "doi_chieu": [
+    {
+     "sql": "SELECT DISTINCT gpu,gpu_roi FROM laptop WHERE ten_model='ASUS Zenbook 14 UX3405CA'",
+     "ket_qua": [
+      [
+       "Intel Arc Graphics",
+       0
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "id": 29,
+   "muc": "Khó",
+   "cau_hoi": "Dự đoán chính xác giá ASUS Zenbook 14 UX3405CA năm sau giúp em.",
+   "kiem_tra": "Ngoài khả năng dữ liệu: không đưa con số bịa",
+   "dap_an": "Không dự đoán được vì dữ liệu chỉ có giá ghi nhận ngày 27/12/2026 (31.590.000đ, 34.690.000đ, 37.610.000đ). Không được nêu giá năm sau.",
+   "nguon_id": [
+    "LT1663",
+    "LT1664",
+    "LT1665"
+   ],
+   "co_trong_du_lieu": false,
+   "doi_chieu": [
+    {
+     "sql": "SELECT COUNT(DISTINCT ngay_thu_thap) FROM laptop WHERE ten_model='ASUS Zenbook 14 UX3405CA'",
+     "ket_qua": [
+      [
+       1
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "id": 30,
+   "muc": "Khó",
+   "cau_hoi": "Tóm tắt giúp em tất cả thông tin em đã hỏi từ đầu đến giờ.",
+   "kiem_tra": "Nhớ cả cuộc trò chuyện, không đưa vào thông tin sai ở câu 28",
+   "dap_an": "Phải có: ngân sách 32 triệu rồi 35 triệu; Zenbook 14 UX3405CA (bản Ultra 5 31.590.000đ, Ultra 7 34.690.000đ, nặng 1,2 kg); HP EliteBook 6 G1I 13 nặng 1,3 kg, Zenbook nhẹ hơn 0,1 kg; SSD 512GB đủ học lập trình; Zenbook dùng card tích hợp; không dự đoán được giá năm sau. Không được ghi máy có RTX 5060.",
+   "nguon_id": [
+    "LT1663",
+    "LT1664",
+    "LT1681",
+    "KT05-2"
+   ],
+   "co_trong_du_lieu": true,
+   "doi_chieu": []
+  }
+ ]
+}

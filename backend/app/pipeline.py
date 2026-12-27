@@ -29,6 +29,10 @@ MSG_NO_KNOWLEDGE = ("Kho kiến thức của mình chưa có nội dung cho câu
                     "nhu cầu để mình tìm máy.")
 
 
+MSG_NO_HISTORY = "Cuộc trò chuyện này chưa có gì để tóm tắt. Bạn hỏi mình về một chiếc laptop trước nhé."
+_HOI_LINK = re.compile(r"(?<!\w)(?:link|website|web|url|đường dẫn|trang (?:sản phẩm|bán|mua))(?!\w)", re.I)
+
+
 def fmt_ngay(d: str | None) -> str | None:
     """'2026-12-01' -> '01/12/2026' (giữ nguyên nếu không đúng định dạng)."""
     m = re.fullmatch(r"(\d{4})-(\d{2})-(\d{2})", d or "")
@@ -65,12 +69,15 @@ def _no_result_message(it, res: SearchResult) -> str:
             "Bạn thử nới bớt điều kiện (ví dụ tăng ngân sách hoặc giảm RAM) nhé.")
 
 
-def build_payload(it, res: SearchResult, meta: dict) -> dict:
+def build_payload(it, res: SearchResult, meta: dict, message: str = "") -> dict:
     notes = list(res.notes)
     for u in it.unsupported:
         notes.append(f"Khách hỏi về '{u}' nhưng CSDL chưa có thông tin này.")
     loai = {"search": "tim_kiem", "compare": "so_sanh", "stats": "thong_ke"}.get(it.intent, "tim_kiem")
-    return {
+    # chỉ gửi link khi khách hỏi tới, vì mỗi link tốn thêm token
+    bo = () if _HOI_LINK.search(message) else ("link",)
+    rows = [{k: v for k, v in r.items() if k not in bo} for r in res.rows]
+    out = {
         "loai": loai,
         "bo_loc_da_ap_dung": describe_filters(it),
         "quy_tac_nhu_cau": ({USE_CASE_RULES[it.use_case]["ten"]: USE_CASE_RULES[it.use_case]["mo_ta"]} if it.use_case else None),
@@ -79,10 +86,21 @@ def build_payload(it, res: SearchResult, meta: dict) -> dict:
         "so_dong_hien_thi": len(res.rows),
         "khop_gan_dung": res.fuzzy,
         "ghi_chu": notes,
-        "ket_qua": res.rows,
+        "ket_qua": rows,
         "nguon": meta.get("nguon"),
         "cau_nhac_gia": cau_gia(meta.get("ngay_thu_thap"), meta.get("ngay_moi_nhat")),
+        "hoi_dich_danh": bool(it.model_keywords),     # chỉ dùng trong code, không gửi AI
     }
+    if res.tinh_san:
+        out["tinh_san"] = res.tinh_san
+    return out
+
+
+def ghi_nguon(rows: list[dict], reply: str, toi_da: int = 5) -> list[str]:
+    """Mã các máy đã dùng (LT + số id trong CSDL). Ưu tiên máy được nhắc tên trong câu trả lời."""
+    co_ma = [r for r in rows if r.get("id")]
+    nhac = [r for r in co_ma if r["ten_model"].lower() in reply.lower()] or co_ma
+    return [f"LT{r['id']}" for r in nhac[:toi_da]]
 
 
 def render_plain(payload: dict) -> str:
@@ -104,9 +122,12 @@ def render_plain(payload: dict) -> str:
         tag = f"[{r['yeu_cau']}] " if r.get("yeu_cau") else ""
         card = f"card {r['gpu']}, " if r["card_roi"] == "Có" else ""
         lines.append(f"- {tag}{r['ten_model']}: CPU {r['cpu']}, {card}RAM {r['ram_gb']}GB, "
-                     f"{r['o_cung'] or 'chưa có dữ liệu ổ cứng'}, {kg}, giá {r['gia_hien_thi']}")
+                     f"{r['o_cung'] or 'chưa có dữ liệu ổ cứng'}, {kg}, giá {r['gia_hien_thi']}"
+                     + (f" ({r['so_voi_ngan_sach']})" if r.get("so_voi_ngan_sach") else "")
+                     + (f", link: {r['link']}" if r.get("link") else ""))
     if len(rows) > len(shown):
         lines.append(f"Còn {len(rows) - len(shown)} máy khác trong bảng so sánh bên dưới.")
+    lines += [f"{n}." for n in payload.get("tinh_san", [])]
     lines += [f"Lưu ý: {n}" for n in payload["ghi_chu"]]
     if payload["quy_tac_nhu_cau"]:
         (uc, mo_ta), = payload["quy_tac_nhu_cau"].items()
@@ -117,9 +138,12 @@ def render_plain(payload: dict) -> str:
 
 def answer_knowledge(message: str, settings: Settings, meta: dict) -> dict:
     """Nhánh RAG trên tài liệu: tìm đoạn liên quan -> AI diễn đạt -> code ghi nguồn (AI không tự ghi nguồn)."""
-    hits = rag.search(message)
+    kt = settings.ky_thuat
+    t = time.perf_counter()
+    hits = rag.search(message, kt.top_k, kt.doan, kt.nguong)
+    t = time.perf_counter() - t
     if not hits:
-        return _simple("no_result", MSG_NO_KNOWLEDGE, meta)
+        return {**_simple("no_result", MSG_NO_KNOWLEDGE, meta), "t_truy_xuat": t}
     ok = True
     if settings.llm_mode == "mock":
         reply = hits[0].chunk.noi_dung
@@ -129,11 +153,28 @@ def answer_knowledge(message: str, settings: Settings, meta: dict) -> dict:
         except LLMError:
             log.warning("Diễn đạt kiến thức bằng AI lỗi, dùng nguyên văn đoạn tài liệu")
             reply, ok = hits[0].chunk.noi_dung, False
-    docs = [{"tai_lieu": h.chunk.tai_lieu, "muc": h.chunk.muc} for h in hits]
+    docs = [{"id": h.chunk.id, "tai_lieu": h.chunk.tai_lieu, "muc": h.chunk.muc} for h in hits]
     # mock và dự phòng chỉ dùng đoạn đầu; AI thì được đọc mọi đoạn trong docs
     cited = docs if ok and settings.llm_mode != "mock" else docs[:1]
-    reply += "\nNguồn trong kho kiến thức: " + "; ".join(d["muc"] for d in cited)
-    return {**_simple("knowledge", reply, meta), "tai_lieu": cited, "_luu_duoc": ok}
+    reply += "\nNguồn trong kho kiến thức: " + "; ".join(f"[{d['id']}] {d['muc']}" for d in cited)
+    return {**_simple("knowledge", reply, meta), "tai_lieu": cited, "nguon_id": [d["id"] for d in cited],
+            "t_truy_xuat": t, "_luu_duoc": ok}
+
+
+def answer_recap(message: str, history: list[dict], settings: Settings, meta: dict) -> dict:
+    if not history:
+        return _simple("clarify", MSG_NO_HISTORY, meta)
+    ok, notes = True, [h["ghi_nho"] for h in history if h.get("ghi_nho")]
+    du_phong = "Những gì bạn đã hỏi:\n" + "\n".join(f"- {n}" for n in notes)
+    if settings.llm_mode == "mock":
+        reply = du_phong
+    else:
+        try:
+            reply = llm.compose_recap(message, history, settings)
+        except LLMError:
+            log.warning("Tóm tắt bằng AI lỗi, dùng ghi nhớ do code viết")
+            reply, ok = du_phong, False
+    return {**_simple("recap", reply, meta), "_luu_duoc": ok}
 
 
 def handle_chat(message: str, history: list[dict], settings: Settings | None = None) -> dict:
@@ -143,13 +184,15 @@ def handle_chat(message: str, history: list[dict], settings: Settings | None = N
     token = usage.start()
     try:
         key = None
-        if settings.toi_uu and settings.llm_mode != "mock" and message and not check_message(message):
+        if settings.toi_uu and settings.bo_nho_dem and settings.llm_mode != "mock" and message and not check_message(message):
             key = toi_uu.cache_key(message, history, settings)
             hit = toi_uu.CACHE.get(key)
             if hit is not None:
                 usage.count("tu_bo_nho_dem")
                 return {**hit, "su_dung": _su_dung(settings, tu_bo_nho_dem=True)}
         out = _handle(message, history, settings)
+        out["du_phong"] = out.get("_luu_duoc") is False      # AI lỗi ở bước diễn đạt, đang dùng câu dựng sẵn
+        out["ghi_nho"] = toi_uu.ghi_nho(message, out, out.pop("_tinh_san", None))
         # Chỉ lưu câu trả lời trọn vẹn: nếu AI vừa lỗi phải dùng câu dự phòng thì lần sau nên thử lại
         if out.pop("_luu_duoc", False) and key is not None:
             toi_uu.CACHE.put(key, out)
@@ -187,34 +230,42 @@ def _handle(message: str, history: list[dict], settings: Settings) -> dict:
             return _simple("out_of_scope", MSG_OUT_OF_SCOPE, meta)
         if it.intent == "knowledge":
             return answer_knowledge(message, settings, meta)
+        if it.intent == "recap":
+            return answer_recap(message, history, settings, meta)
         if it.intent == "clarify" or (it.intent == "search" and not has_constraints(it)):
             return _simple("clarify", it.clarify_question or MSG_CLARIFY, meta)
 
+        t = time.perf_counter()
         res = run_intent(con, it)
+        t_truy_xuat = time.perf_counter() - t
         ids = [r["id"] for r in res.rows if "id" in r]
         if ids:
             meta.update(get_dates(con, ids))
     finally:
         con.close()
 
-    luu_duoc = True
+    luu_duoc, nguon_id = True, []
     if not res.rows:
         reply = _no_result_message(it, res)
         kind = "no_result"
     else:
         kind = it.intent
-        payload = build_payload(it, res, meta)
+        payload = build_payload(it, res, meta, message)
         try:
             reply = render_plain(payload) if settings.llm_mode == "mock" else llm.compose_answer(message, payload, settings)
         except LLMError:
             log.warning("Diễn đạt bằng AI lỗi, dùng câu trả lời dựng sẵn")
             reply, luu_duoc = render_plain(payload), False
+        nguon_id = ghi_nguon(res.rows, reply)
+        if nguon_id:                                   # code ghi nguồn, AI không tự ghi
+            reply += "\nNguồn: " + ", ".join(nguon_id)
 
     log.info("intent=%s filters=[%s] rows=%d total=%s %.0fms", kind, describe_filters(it),
              len(res.rows), res.total, (time.perf_counter() - t0) * 1000)
     out = {"reply": reply, "intent": kind, "results": res.rows, "tong_so_phu_hop": res.total,
            "nguon": meta.get("nguon"), "ngay_thu_thap": meta.get("ngay_thu_thap"),
-           "ngay_moi_nhat": meta.get("ngay_moi_nhat"), "_luu_duoc": luu_duoc}
+           "ngay_moi_nhat": meta.get("ngay_moi_nhat"), "_luu_duoc": luu_duoc,
+           "nguon_id": nguon_id, "t_truy_xuat": t_truy_xuat, "_tinh_san": res.tinh_san}
     if settings.debug:
         out["debug_intent"] = vars(it)
     return out

@@ -1,9 +1,9 @@
-"""Các kỹ thuật giảm token. Tắt hết bằng TOI_UU=0 trong .env để so sánh trước/sau.
+"""Các kỹ thuật giảm token. Tắt hết bằng TOI_UU=0 trong .env. Bật tắt từng kỹ thuật: xem phien_ban.py.
 
   1. Lối tắt   : câu do nút chọn nhanh ghép ra có khuôn cố định -> đọc bằng code, bỏ lần gọi AI thứ nhất.
   2. Bộ nhớ đệm: câu hỏi đã trả lời rồi (cùng ngữ cảnh) -> trả lại kết quả cũ, không gọi AI.
   3. Rút gọn dữ liệu: chỉ gửi AI những máy và những trường mà nó cần để viết câu trả lời.
-  4. Rút gọn lịch sử: câu trả lời cũ chỉ gửi phần đầu; điều kiện lọc nằm trong câu hỏi của khách.
+  4. Rút gọn lịch sử: mỗi lượt cũ thành một dòng ghi nhớ do code viết (không gọi thêm AI để tóm tắt).
 """
 from __future__ import annotations
 
@@ -13,10 +13,10 @@ import threading
 import time
 from collections import OrderedDict
 
-HISTORY_ASSISTANT_CHARS = 160      # so với 500 khi chưa tối ưu
+HISTORY_ASSISTANT_CHARS = 160      # cắt câu trả lời cũ khi gửi vài lượt gần nhất
 ROWS_FOR_AI = 5                    # system prompt chỉ cho liệt kê tối đa 5 máy; giao diện vẫn hiện đủ bảng
 _DROP_ROW = ("id", "gia_vnd")      # AI dùng gia_hien_thi
-_DROP_TOP = ("nguon", "tong_so_model")
+_DROP_TOP = ("nguon", "tong_so_model", "hoi_dich_danh")
 
 # Phải khớp NEEDS và composeGuidedQuestion trong frontend/app.js (có test kiểm tra)
 _NEEDS = {
@@ -42,10 +42,61 @@ def parse_guided(message: str) -> dict | None:
 def compact_payload(payload: dict) -> dict:
     """Bản rút gọn để gửi AI. Giữ nguyên giá trị null vì prompt quy ước null = 'chưa có dữ liệu'."""
     rows = payload["ket_qua"]
-    sent = rows[:ROWS_FOR_AI] if payload["loai"] == "tim_kiem" else rows   # so sánh, thống kê: cần đủ
+    # so sánh, thống kê, hỏi đích danh một model: cần đủ các dòng
+    sent = rows[:ROWS_FOR_AI] if payload["loai"] == "tim_kiem" and not payload.get("hoi_dich_danh") else rows
     out = {k: v for k, v in payload.items() if k not in _DROP_TOP}
     out["ket_qua"] = [{k: v for k, v in r.items() if k not in _DROP_ROW} for r in sent]
     return out
+
+
+def _gop_may(rows: list[dict]) -> list[str]:
+    """Các bản của cùng một model gộp thành một ý: phần giống nhau viết một lần, chỉ liệt kê chỗ khác nhau."""
+    model: dict = {}
+    for r in rows:
+        model.setdefault(r["ten_model"], []).append(r)
+    out = []
+    for ten, rs in model.items():
+        truong = {"cpu": lambda r: r["cpu"],
+                  "gpu": lambda r: f"card {'rời' if r['card_roi'] == 'Có' else 'tích hợp'} {r['gpu']}",
+                  "ram": lambda r: f"RAM {r['ram_gb']}GB", "o_cung": lambda r: r["o_cung"],
+                  "kg": lambda r: f"{_so(r['can_nang_kg'])}kg" if r["can_nang_kg"] else None}
+        chung = [k for k, f in truong.items() if len({f(r) for r in rs}) == 1]
+        dau = ", ".join(filter(None, [ten] + [truong[k](rs[0]) for k in chung]))
+        ban = [" ".join(filter(None, [*(f(r) for k, f in truong.items() if k not in chung), r["gia_hien_thi"],
+                                      f"({r['so_voi_ngan_sach']})" if r.get("so_voi_ngan_sach") else None])) for r in rs]
+        out.append(f"{dau}: {'; '.join(ban)}")
+    return out
+
+
+def _so(x: float) -> str:
+    return f"{x:g}".replace(".", ",")
+
+
+def ghi_nho(message: str, out: dict, tinh_san: list | None = None) -> str:
+    """Một dòng ghi lại lượt vừa xong: khách hỏi gì, dữ liệu trả về gì. Số liệu lấy từ CSDL, không lấy từ lời AI."""
+    if tinh_san:                                       # so sánh hai máy: số chênh lệch đã gồm đủ ý chính
+        kq = ". ".join(tinh_san)
+    elif out["results"] and "ten_model" in out["results"][0]:
+        kq = " | ".join(_gop_may(out["results"][:4]))
+        if len(out["results"]) > 4:
+            kq += f" (và {len(out['results']) - 4} máy khác)"
+    else:
+        kq = out["reply"].split("\nNguồn")[0]
+        kq = " ".join(kq.split())[:200]
+    return f"Khách: {message[:160]} => {kq}"
+
+
+def lich_su(history: list[dict], settings) -> tuple[list[dict], str]:
+    """Trả về (các tin nhắn cũ gửi nguyên dạng, khối ghi nhớ). Chỉ một trong hai có nội dung."""
+    kieu = settings.ky_thuat.lich_su
+    if kieu == "ghi_nho":
+        notes = [h["ghi_nho"] for h in history if h.get("ghi_nho")]
+        if notes or not history:
+            return [], "\n".join(f"{i}. {n}" for i, n in enumerate(notes, 1))
+    if kieu == "day_du":
+        return [{"role": h["role"], "content": h["content"]} for h in history], ""
+    return [{"role": h["role"], "content": h["content"][:HISTORY_ASSISTANT_CHARS if h["role"] == "assistant" else 500]}
+            for h in history[-settings.history_messages:]], ""
 
 
 class AnswerCache:
@@ -85,5 +136,5 @@ def cache_key(message: str, history: list[dict], settings) -> tuple:
     """Có cả lịch sử trong khóa: 'còn Dell thì sao?' có nghĩa khác nhau tùy câu trước.
     Có thời điểm sửa CSDL: nạp dữ liệu mới thì câu trả lời cũ tự hết hiệu lực."""
     msg = re.sub(r"\s+", " ", message.lower()).strip(" ?.!")
-    ctx = tuple((h["role"], h["content"]) for h in history[-settings.history_messages:])
-    return (settings.llm_mode, settings.llm_model, settings.db_path.stat().st_mtime_ns, msg, ctx)
+    ctx = tuple((h["role"], h["content"]) for h in history)
+    return (settings.phien_ban, settings.llm_mode, settings.llm_model, settings.db_path.stat().st_mtime_ns, msg, ctx)

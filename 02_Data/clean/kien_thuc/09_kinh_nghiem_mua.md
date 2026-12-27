@@ -1,3 +1,13 @@
+---
+id: KT09
+title: Kinh nghiệm khi mua laptop
+topic: Kinh nghiệm mua
+source_url: https://cellphones.com.vn/sforum/cach-kiem-tra-laptop-moi-mua
+source_url_2: https://fptshop.com.vn/tin-tuc/thu-thuat/cach-kiem-tra-laptop-216634
+year: 2026
+updated_at: 2026-12-27
+trang_thai: ban nhap do AI soan, nhom chua duyet
+---
 # Kinh nghiệm khi mua laptop
 
 ## Nên mua laptop mới hay laptop cũ?

@@ -9,9 +9,9 @@ from __future__ import annotations
 
 import re
 import sqlite3
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 
-INTENTS = {"search", "compare", "stats", "knowledge", "out_of_scope", "clarify"}   # knowledge: xem rag.py
+INTENTS = {"search", "compare", "stats", "knowledge", "out_of_scope", "clarify", "recap"}   # knowledge: xem rag.py; recap: tóm tắt cuộc trò chuyện
 
 # Quy tắc gán nhãn "nhu cầu phù hợp" - dựa trên thông số để kiểm chứng được (theo proposal mục 7).
 # NHÓM NÊN TỰ ĐIỀU CHỈNH các ngưỡng này và giải thích được vì sao chọn.
@@ -34,7 +34,7 @@ FUZZY_STOP_TOKENS = {"laptop", "máy", "may", "tính", "chiếc", "dòng", "the"
 
 SELECT_COLS = """l.id, h.ten_hang AS hang, l.ten_model, l.cpu, l.gpu, l.gpu_roi, l.ram_gb, l.ssd_gb,
     l.hdd_gb, l.loai_luu_tru, l.man_hinh_inch, l.do_phan_giai, l.cam_ung, l.he_dieu_hanh,
-    l.can_nang_kg, l.gia_vnd"""
+    l.can_nang_kg, l.gia_vnd, l.nguon_url"""
 FROM_JOIN = "FROM laptop AS l JOIN hang AS h ON h.id = l.hang_id"
 
 # ------------------------------------------------------------------ TÊN CARD ĐỒ HỌA VÀ CPU
@@ -370,6 +370,7 @@ class SearchResult:
     total_models: int | None = None
     fuzzy: bool = False
     notes: list = field(default_factory=list)
+    tinh_san: list = field(default_factory=list)   # phép cộng, trừ do CODE làm; AI chỉ đọc lại
 
 
 def present_row(r: sqlite3.Row) -> dict:
@@ -388,10 +389,28 @@ def present_row(r: sqlite3.Row) -> dict:
         "ram_gb": r["ram_gb"], "o_cung": " + ".join(storage) or None, "man_hinh": screen,
         "cam_ung": "Có" if r["cam_ung"] else "Không", "he_dieu_hanh": r["he_dieu_hanh"],
         "can_nang_kg": r["can_nang_kg"], "gia_vnd": r["gia_vnd"], "gia_hien_thi": fmt_gia(r["gia_vnd"]),
+        "link": r["nguon_url"] if re.match(r"https?://[^/]+/.+", r["nguon_url"] or "") else None,
     }
 
 
 def _run_search(con, it: Intent, res: SearchResult) -> None:
+    _tim(con, it, res)
+    co_gia = it.gia_min is not None or it.gia_max is not None
+    if it.model_keywords and co_gia and not res.rows:
+        # Hỏi đích danh một máy mà không bản nào vừa tiền: vẫn báo giá thật, đừng nói là không có máy
+        thu = SearchResult(kind=res.kind)
+        _tim(con, replace(it, gia_min=None, gia_max=None), thu)
+        if thu.rows and not thu.fuzzy:
+            res.rows, res.total, res.total_models = thu.rows, thu.total, thu.total_models
+            res.notes.append("Máy khách hỏi có trong CSDL nhưng KHÔNG bản nào nằm trong khoảng giá khách nêu; "
+                             "các dòng dưới là giá thật của máy đó.")
+    if it.model_keywords and it.gia_max is not None and not res.fuzzy:
+        for r in res.rows:
+            du = it.gia_max - r["gia_vnd"]
+            r["so_voi_ngan_sach"] = f"đủ tiền, dư {fmt_gia(du)}" if du >= 0 else f"thiếu {fmt_gia(-du)}"
+
+
+def _tim(con, it: Intent, res: SearchResult) -> None:
     base_where, base_params = _filter_clauses(it)
     kws = it.model_keywords
     modes = ["phrase", "tokens"] if kws else [None]
@@ -430,6 +449,7 @@ def _run_search(con, it: Intent, res: SearchResult) -> None:
 
 
 def _run_compare(con, it: Intent, res: SearchResult) -> None:
+    re_nhat = []
     for kw in it.model_keywords[:3]:
         found, fuzzy = [], False
         for mode in ("phrase", "tokens"):
@@ -450,7 +470,29 @@ def _run_compare(con, it: Intent, res: SearchResult) -> None:
             d = present_row(r)
             d["yeu_cau"] = kw
             res.rows.append(d)
+            if r is found[0] and not fuzzy:
+                re_nhat.append(d)
     res.total = len(res.rows)
+    if len(re_nhat) == 2:
+        res.tinh_san = _chenh_lech(*re_nhat)
+
+
+def _so(x: float) -> str:
+    return f"{round(x, 2):g}".replace(".", ",")
+
+
+def _chenh_lech(a: dict, b: dict) -> list[str]:
+    """So hai bản RẺ NHẤT của hai máy. Code tính để AI không phải tự cộng trừ."""
+    ta, tb = a["yeu_cau"], b["yeu_cau"]
+    out = [f"Bản rẻ nhất: {ta} {a['gia_hien_thi']}, {tb} {b['gia_hien_thi']}"]
+    d = a["gia_vnd"] - b["gia_vnd"]
+    out.append("Hai bản này bằng giá" if d == 0 else f"{tb if d > 0 else ta} rẻ hơn {fmt_gia(abs(d))}")
+    out.append(f"Mua cả hai bản này hết {fmt_gia(a['gia_vnd'] + b['gia_vnd'])}")
+    if a["can_nang_kg"] and b["can_nang_kg"]:
+        k = a["can_nang_kg"] - b["can_nang_kg"]
+        nang = f"{ta} {_so(a['can_nang_kg'])} kg, {tb} {_so(b['can_nang_kg'])} kg"
+        out.append(f"Cân nặng: {nang}, " + ("bằng nhau" if abs(k) < 0.005 else f"{tb if k > 0 else ta} nhẹ hơn {_so(abs(k))} kg"))
+    return out
 
 
 def _run_stats(con, it: Intent, res: SearchResult) -> None:

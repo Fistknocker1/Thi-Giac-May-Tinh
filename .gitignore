@@ -35,3 +35,10 @@ desktop.ini
 
 # Nhật ký token do server tự ghi
 backend/logs/
+
+# Dữ liệu gốc: nộp kèm bài, không đưa lên kho công khai (nội dung trang web thuộc bản quyền của nơi đăng)
+02_Data/raw/web/
+02_Data/raw/*.json
+# Kết quả chạy thử không dùng AI thật
+danh_gia/thu_nghiem/
+~$*

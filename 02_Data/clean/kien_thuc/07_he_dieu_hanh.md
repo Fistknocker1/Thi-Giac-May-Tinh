@@ -1,3 +1,15 @@
+---
+id: KT07
+title: Hệ điều hành
+topic: Hệ điều hành
+source_url: https://learn.microsoft.com/en-us/windows/wsl/about
+source_url_2: https://developer.apple.com/support/xcode/
+source_url_3: https://support.google.com/chromebook/answer/7021273?hl=en
+source_url_4: https://www.hp.com/us-en/tech-takes/laptops/comparison/chromebook-vs-laptop.html
+year: 2026
+updated_at: 2026-12-27
+trang_thai: ban nhap do AI soan, nhom chua duyet
+---
 # Hệ điều hành
 
 ## Nên chọn Windows hay macOS?

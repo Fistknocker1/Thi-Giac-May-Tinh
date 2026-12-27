@@ -1,3 +1,14 @@
+---
+id: KT04
+title: Màn hình
+topic: Màn hình
+source_url: https://www.asus.com/sa-en/blog/is-oled-worth-it-on-a-laptop/
+source_url_2: https://rog.asus.com/sa-en/articles/oled-vs-ips-gaming-laptops-which-display-is-better-for-gaming/
+source_url_3: https://www.hp.com/in-en/tech-takes/laptops/guide/laptop-specifications-for-home.html
+year: 2026
+updated_at: 2026-12-27
+trang_thai: ban nhap do AI soan, nhom chua duyet
+---
 # Màn hình
 
 ## Màn hình OLED và IPS khác nhau thế nào?

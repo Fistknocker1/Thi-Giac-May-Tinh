@@ -1,0 +1,24 @@
+﻿file,tieu_de,source_url,ngay_lay,dung_cho,sha256_16
+web/ram.txt,The Importance of RAM: How Much Do I Really Need for Optimal Laptop Performance? | Lenovo US,https://www.lenovo.com/us/en/glossary/how-much-memory-ram-do-i-need-on-my-laptop/,2026-12-27,KT01,9d78eba26c6a4049
+web/sto.txt,RAM vs. Storage: How Much Laptop Memory and SSD You Need | HP® Official Site,https://www.hp.com/us-en/tech-takes/laptops/glossary/memory-storage.html,2026-12-27,KT01 KT05,64d8abd4ad5adbe1
+web/cpu6.txt,Intel CPU Generations Explained: Core Ultra to Core i9 | HP® Official Site,https://www.hp.com/us-en/tech-takes/components/buyers-guide/intel-processor-guide.html,2026-12-27,KT02,ac292155adceb44c
+web/cpu4.txt,What Is a Processor (CPU)? | HP® Official Site,https://www.hp.com/us-en/tech-takes/components/glossary/processors.html,2026-12-27,KT02,5cde2bfc66a41c31
+web/npu2.txt,Copilot+ PCs developer guide | Microsoft Learn,https://learn.microsoft.com/en-us/windows/ai/npu-devices/,2026-12-27,KT02,136a97d8feb50724
+web/gpu.txt,Graphics Cards (GPU): Types & VRAM Explained | HP® Official Site,https://www.hp.com/us-en/tech-takes/components/glossary/graphics-cards.html,2026-12-27,KT03,192130d8e437a161
+web/gpu2.txt,CUDA Platform for Accelerated Computing | NVIDIA Developer,https://developer.nvidia.com/cuda-zone,2026-12-27,KT03,22697b78d1663699
+web/man.txt,Is OLED Worth It on a Laptop? OLED vs IPS | ASUS KSA｜ASUS Saudi Arabia,https://www.asus.com/sa-en/blog/is-oled-worth-it-on-a-laptop/,2026-12-27,KT04,8596e87bf9e5532e
+web/hz1.txt,OLED vs IPS Gaming Laptop: Which Display Is Better? | ROG Saudi Arabia,https://rog.asus.com/sa-en/articles/oled-vs-ips-gaming-laptops-which-display-is-better-for-gaming/,2026-12-27,KT04,f8912fe116619370
+web/tskt.txt,Laptop Specifications Explained: What to Look For and What You Actually Need | HP® India,https://www.hp.com/in-en/tech-takes/laptops/guide/laptop-specifications-for-home.html,2026-12-27,KT04 KT08,f505b9af8e165987
+web/o1.txt,NVMe vs SATA: What is the difference? - Kingston Technology,https://www.kingston.com/en/blog/pc-performance/nvme-vs-sata,2026-12-27,KT05,df1bce1436e3c2c5
+web/o2.txt,The 5 Benefits of SSDs over Hard Drives - Kingston Technology,https://www.kingston.com/en/blog/pc-performance/benefits-of-ssd,2026-12-27,KT05,a133667f50da12f2
+web/pin2.txt,"Laptop Battery Guide: Battery Life, Health & Replacement | HP® Official Site",https://www.hp.com/us-en/tech-takes/laptops/glossary/battery.html,2026-12-27,KT06,617dfd31f1bedb50
+web/pin.txt,Is it Bad to Leave Your Laptop Plugged in All the Time? | HP® Official Site,https://www.hp.com/us-en/tech-takes/laptops/faq/is-it-bad-to-leave-laptop-plugged-in.html,2026-12-27,KT06,eae0d5d42783fe85
+web/sv.txt,Laptop Specs for Students: Middle School to College | HP® Official Site,https://www.hp.com/us-en/tech-takes/laptops/glossary/student.html,2026-12-27,KT06 KT08,494f259042400b6b
+web/hdh.txt,What is Windows Subsystem for Linux | Microsoft Learn,https://learn.microsoft.com/en-us/windows/wsl/about,2026-12-27,KT07,e94e7898ff436297
+web/hdh2.txt,SDK and system requirements - Xcode - Apple Developer,https://developer.apple.com/support/xcode/,2026-12-27,KT07,4f9bd2ed0645ce50
+web/hdh3.txt,Install & use Android apps on your Chromebook - Chromebook Help,https://support.google.com/chromebook/answer/7021273?hl=en,2026-12-27,KT07,00ba11c401804b39
+web/cb.txt,Busting the Myth: Chromebook vs Laptop | HP® Official Site,https://www.hp.com/us-en/tech-takes/laptops/comparison/chromebook-vs-laptop.html,2026-12-27,KT07,c304119cdafbd77f
+web/mua.txt,Mách bạn cách kiểm tra laptop mới mua để không bị “hớ”,https://cellphones.com.vn/sforum/cach-kiem-tra-laptop-moi-mua,2026-12-27,KT09,ca0ff1bda572cdbe
+web/mua2.txt,Hướng dẫn cách kiểm tra laptop mới mua chi tiết để tránh mua phải hàng kém chất lượng,https://fptshop.com.vn/tin-tuc/thu-thuat/cach-kiem-tra-laptop-216634,2026-12-27,KT09,13cc58a4f5d00ea5
+cellphones_2026-12-27.json,Bản ghi gốc của 200 laptop (đời 2025-2026),https://cellphones.com.vn/laptop.html,2026-12-27,LT1553-LT1752,c806246ad450aa82
+Final.xlsx,Bảng 1.552 laptop do nhóm thu thập,https://cellphones.com.vn,2026-11-15,LT1-LT1552,09ba0b8501c5da6a

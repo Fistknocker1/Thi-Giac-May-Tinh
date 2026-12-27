@@ -1,3 +1,13 @@
+---
+id: KT01
+title: RAM
+topic: RAM
+source_url: https://www.lenovo.com/us/en/glossary/how-much-memory-ram-do-i-need-on-my-laptop/
+source_url_2: https://www.hp.com/us-en/tech-takes/laptops/glossary/memory-storage.html
+year: 2026
+updated_at: 2026-12-27
+trang_thai: ban nhap do AI soan, nhom chua duyet
+---
 # RAM
 
 ## RAM là gì và ảnh hưởng thế nào đến máy?

@@ -89,7 +89,7 @@ def chat(req: ChatRequest):
         log.exception("Lỗi không mong đợi khi xử lý /chat")
         raise HTTPException(status_code=500, detail="Có lỗi xảy ra phía máy chủ. Vui lòng thử lại.")
     sessions.append(sid, "user", req.message)
-    sessions.append(sid, "assistant", result["reply"])
+    sessions.append(sid, "assistant", result["reply"], result.get("ghi_nho"))
     return ChatResponse(session_id=sid, **{k: result[k] for k in
                         ("reply", "intent", "results", "tong_so_phu_hop", "nguon", "ngay_thu_thap",
                          "ngay_moi_nhat")},
@@ -104,7 +104,7 @@ def usage_summary():
 
 @app.get("/history/{session_id}")
 def history(session_id: str):
-    return {"session_id": session_id, "messages": sessions.get(session_id)}
+    return {"session_id": session_id, "messages": [{"role": m["role"], "content": m["content"]} for m in sessions.get(session_id)]}
 
 
 # --- Phục vụ giao diện (thư mục laptop-chatbot/frontend) ---

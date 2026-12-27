@@ -12,9 +12,10 @@ Một câu hỏi thông thường gọi AI hai lần, mỗi lần một việc:
 
 | Bước | Hàm | Gửi đi | Nhận về |
 |---|---|---|---|
-| `phan_tich` | `llm.parse_intent` | Câu hỏi và vài lượt chat trước | JSON theo schema cố định (hãng, giá, RAM, nhu cầu...) |
+| `phan_tich` | `llm.parse_intent` | Câu hỏi và ghi nhớ các lượt trước | JSON theo schema cố định (hãng, giá, RAM, nhu cầu...) |
 | `dien_dat` | `llm.compose_answer` | Các máy tìm được trong CSDL | Câu trả lời tiếng Việt |
 | `kien_thuc` | `llm.compose_knowledge` | Các đoạn tài liệu tìm được | Câu trả lời tiếng Việt (thay cho `dien_dat`) |
+| `tom_tat` | `llm.compose_recap` | Ghi nhớ các lượt trước | Bản tóm tắt cuộc trò chuyện (thay cho `dien_dat`) |
 
 AI không viết SQL. Code kiểm tra từng trường JSON rồi tự dựng câu SQL có tham số.
 

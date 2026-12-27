@@ -15,7 +15,7 @@ Câu hỏi -> phân loại -----|                                               
 | | Hỏi về máy | Hỏi về kiến thức |
 |---|---|---|
 | Ví dụ | "Laptop dưới 20 triệu, RAM 16GB" | "Màn hình OLED khác gì IPS?" |
-| Nguồn | `02_Data/laptop.db` | `02_Data/kien_thuc/*.md` |
+| Nguồn | `02_Data/laptop.db` | `02_Data/clean/kien_thuc/*.md` |
 | Cách tìm | SQL có tham số | BM25 |
 | Lý do | Giá và thông số phải chính xác, lọc được theo số | Nội dung là văn bản, cần tìm theo độ liên quan |
 
@@ -25,8 +25,10 @@ Câu hỏi -> phân loại -----|                                               
 2. **Tách từ:** bỏ dấu, bỏ từ quá chung, lấy cả từ đơn và cặp từ liền nhau ("phan giai", "do hoa").
 3. **Chấm điểm BM25:** đoạn chứa nhiều từ hiếm của câu hỏi thì điểm cao. Từ trong tiêu đề được tính nặng hơn.
 4. **Lọc:** đoạn đứng đầu phải chứa ít nhất một nửa số từ có nghĩa của câu hỏi, nếu không thì coi như không tìm thấy.
-5. **Đưa vào prompt:** tối đa 3 đoạn, kèm quy tắc chỉ dùng thông tin trong tài liệu (`prompts/knowledge_prompt_v1.md`).
-6. **Ghi nguồn:** code tự thêm dòng nguồn, không để AI tự ghi.
+5. **Đưa vào prompt:** tối đa 3 đoạn, kèm quy tắc chỉ dùng thông tin trong tài liệu (`prompts/knowledge_prompt_v2.md`).
+6. **Ghi nguồn:** code tự thêm mã nguồn như `[KT05-2]`, không để AI tự ghi.
+
+Đây là cấu hình từ v3 trở đi. Bản gốc v0 cắt đoạn 800 token và lấy 8 đoạn, xem `backend/app/phien_ban.py`.
 
 ## Vì sao dùng BM25, chưa dùng embedding?
 
@@ -54,6 +56,6 @@ chưa chấm câu trả lời của Gemini.
 
 ## Thêm kiến thức mới
 
-Tạo hoặc sửa file `.md` trong `02_Data/kien_thuc/`, mỗi ý một mục `##`, rồi khởi động lại server.
+Tạo hoặc sửa file `.md` trong `02_Data/clean/kien_thuc/`, mỗi ý một mục `##`, phần đầu file giữ đủ metadata (`id`, `title`, `source_url`, `topic`, `year`, `updated_at`), rồi khởi động lại server.
 
-**Việc của nhóm:** nội dung kho kiến thức do AI soạn nháp. Nhóm cần đọc lại, sửa và bổ sung nguồn tham khảo trước khi nộp.
+**Việc của nhóm:** nội dung kho kiến thức do AI soạn nháp. Đầu mỗi file có link các trang để đối chiếu. Nhóm cần đọc lại, sửa rồi đổi dòng `trang_thai` trước khi nộp.

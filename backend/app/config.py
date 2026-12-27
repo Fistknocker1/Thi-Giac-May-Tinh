@@ -5,6 +5,8 @@ import os
 from dataclasses import dataclass
 from pathlib import Path
 
+from .phien_ban import MAC_DINH, PHIEN_BAN, KyThuat
+
 try:
     from dotenv import load_dotenv
 except ImportError:  # python-dotenv không bắt buộc khi test
@@ -51,9 +53,17 @@ class Settings:
     llm_timeout: float
     cors_origins: tuple
     debug: bool
-    toi_uu: bool = True            # các kỹ thuật giảm token (toi_uu.py)
+    toi_uu: bool = True            # False = chạy như bản gốc v0, không lối tắt, không bộ nhớ đệm
+    phien_ban: str = MAC_DINH      # xem phien_ban.py
+    bo_nho_dem: bool = True        # tắt khi đo để lần chạy nào cũng gọi AI thật
+    temperature: float | None = None   # None = theo mặc định từng bước; công cụ đo đặt 0
+    llm_retries: int = 2           # số lần thư viện tự gọi lại khi lỗi mạng (công cụ đo đặt 0 để thời gian không bị lẫn)
     usd_vnd: int = 26000           # tỷ giá giả định để đổi chi phí sang đồng
     usage_log: Path | None = None  # file nhật ký token; None = không ghi
+
+    @property
+    def ky_thuat(self) -> KyThuat:
+        return PHIEN_BAN[self.phien_ban if self.toi_uu else "v0"]
 
     # --- thông tin của nhà cung cấp đang được dùng (suy ra từ llm_mode) ---
     @property
@@ -80,6 +90,7 @@ def get_settings() -> Settings:
     if not db_path.is_absolute():
         db_path = (BACKEND_DIR / db_path).resolve()
 
+    phien_ban = (os.getenv("PHIEN_BAN") or MAC_DINH).strip().lower()
     origins = tuple(o.strip() for o in (os.getenv("CORS_ORIGINS") or "").split(",") if o.strip())
     return Settings(
         llm_mode=mode,
@@ -95,6 +106,7 @@ def get_settings() -> Settings:
         cors_origins=origins,
         debug=_bool(os.getenv("DEBUG", "0")),
         toi_uu=_bool(os.getenv("TOI_UU") or "1"),
+        phien_ban=phien_ban if phien_ban in PHIEN_BAN else MAC_DINH,
         usd_vnd=_int("USD_VND", 26000),
         usage_log=BACKEND_DIR / "logs" / "usage.jsonl" if _bool(os.getenv("USAGE_LOG") or "1") else None,
     )

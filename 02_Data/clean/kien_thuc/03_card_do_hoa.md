@@ -1,3 +1,13 @@
+---
+id: KT03
+title: Card đồ họa (GPU)
+topic: Card đồ họa
+source_url: https://www.hp.com/us-en/tech-takes/components/glossary/graphics-cards.html
+source_url_2: https://developer.nvidia.com/cuda-zone
+year: 2026
+updated_at: 2026-12-27
+trang_thai: ban nhap do AI soan, nhom chua duyet
+---
 # Card đồ họa (GPU)
 
 ## Card rời và card tích hợp khác nhau thế nào?

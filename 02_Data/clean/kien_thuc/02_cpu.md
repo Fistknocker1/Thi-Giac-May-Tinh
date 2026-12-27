@@ -1,3 +1,14 @@
+---
+id: KT02
+title: CPU (bộ xử lý)
+topic: CPU
+source_url: https://www.hp.com/us-en/tech-takes/components/buyers-guide/intel-processor-guide.html
+source_url_2: https://www.hp.com/us-en/tech-takes/components/glossary/processors.html
+source_url_3: https://learn.microsoft.com/en-us/windows/ai/npu-devices/
+year: 2026
+updated_at: 2026-12-27
+trang_thai: ban nhap do AI soan, nhom chua duyet
+---
 # CPU (bộ xử lý)
 
 ## CPU là gì?

@@ -1,3 +1,14 @@
+---
+id: KT06
+title: Pin, cân nặng và tản nhiệt
+topic: Pin, cân nặng, tản nhiệt
+source_url: https://www.hp.com/us-en/tech-takes/laptops/glossary/battery.html
+source_url_2: https://www.hp.com/us-en/tech-takes/laptops/faq/is-it-bad-to-leave-laptop-plugged-in.html
+source_url_3: https://www.hp.com/us-en/tech-takes/laptops/glossary/student.html
+year: 2026
+updated_at: 2026-12-27
+trang_thai: ban nhap do AI soan, nhom chua duyet
+---
 # Pin, cân nặng và tản nhiệt
 
 ## Laptop nặng bao nhiêu thì dễ mang đi học?

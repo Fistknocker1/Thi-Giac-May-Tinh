@@ -72,7 +72,7 @@ Backend phục vụ luôn thư mục này, nên chỉ cần chạy một server 
 | GET | `/history/{session_id}` | Lịch sử hội thoại của phiên |
 | GET | `/usage` | Tổng token và chi phí ước tính từ lúc server khởi động |
 
-`/chat` trả về: `session_id`, `reply`, `intent` (search / compare / stats / knowledge / clarify / out_of_scope /
+`/chat` trả về: `session_id`, `reply`, `intent` (search / compare / stats / knowledge / clarify / recap / out_of_scope /
 blocked / no_result), `results` (danh sách máy), `tong_so_phu_hop`, `nguon`, `ngay_thu_thap`,
 `tai_lieu` (nguồn trong kho kiến thức), `su_dung` (token và chi phí ước tính của câu hỏi).
 Lỗi: 422 (tin nhắn rỗng/quá dài), 503 (AI không phản hồi), 500 (lỗi máy chủ, không lộ chi tiết).
@@ -88,14 +88,17 @@ Lỗi: 422 (tin nhắn rỗng/quá dài), 503 (AI không phản hồi), 500 (l�
 | `app/llm_mock.py` | AI giả lập bằng regex, chỉ để chạy thử/test |
 | `app/search.py` | Kiểm tra JSON của AI, xây SQL có tham số, quy tắc "nhu cầu" |
 | `tools/list_models.py` | Liệt kê mô hình mà khóa API gọi được |
-| `app/rag.py` | Tìm đoạn kiến thức liên quan trong `02_Data/kien_thuc/` |
+| `app/rag.py` | Tìm đoạn kiến thức liên quan trong `02_Data/clean/kien_thuc/` |
 | `app/usage.py` | Đếm token, tính chi phí, ghi nhật ký |
 | `app/toi_uu.py` | Các kỹ thuật giảm token |
+| `app/phien_ban.py` | Cấu hình các phiên bản v0 đến v6 |
+| `tools/chay_danh_gia.py`, `tools/cham_diem.py`, `tools/tong_hop.py` | Chạy 30 câu, chấm điểm, vẽ biểu đồ (xem `danh_gia/README.md`) |
+| `tools/thong_ke_du_lieu.py` | Xuất `02_Data/clean/` và bảng thống kê dữ liệu |
 | `tools/do_token.py` | Đo token trước và sau tối ưu |
 | `tools/danh_gia_rag.py` | Đo chất lượng tìm kiếm của RAG |
 | `app/db.py` | Kết nối CSDL chỉ-đọc |
 | `app/sessions.py` | Lịch sử hội thoại trong bộ nhớ |
-| `prompts/` | `intent_prompt_v1.md`, `system_prompt_v1.md`, `knowledge_prompt_v1.md` (prompt có version) |
+| `prompts/` | Prompt có version: `*_v1.md` là bản dài (chỉ v0 dùng), `*_v2.md` là bản rút gọn, `recap_prompt_v1.md` để tóm tắt |
 
 ## Quyết định thiết kế (để giải thích khi vấn đáp)
 

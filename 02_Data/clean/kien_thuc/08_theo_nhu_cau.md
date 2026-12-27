@@ -1,3 +1,13 @@
+---
+id: KT08
+title: Chọn cấu hình theo nhu cầu
+topic: Cấu hình theo nhu cầu
+source_url: https://www.hp.com/us-en/tech-takes/laptops/glossary/student.html
+source_url_2: https://www.hp.com/in-en/tech-takes/laptops/guide/laptop-specifications-for-home.html
+year: 2026
+updated_at: 2026-12-27
+trang_thai: ban nhap do AI soan, nhom chua duyet
+---
 # Chọn cấu hình theo nhu cầu
 
 ## Sinh viên công nghệ thông tin nên chọn cấu hình thế nào?

@@ -1,4 +1,4 @@
-"""RAG trên tài liệu: tìm đoạn kiến thức liên quan trong 02_Data/kien_thuc/*.md để đưa cho AI trả lời.
+"""RAG trên tài liệu: tìm đoạn kiến thức liên quan trong 02_Data/clean/kien_thuc/*.md để đưa cho AI trả lời.
 
 Dự án có HAI kiểu truy xuất (Retrieval), chọn theo ý định của câu hỏi:
   * Hỏi về MÁY (giá, cấu hình, gợi ý, so sánh) -> search.py truy vấn SQL. Số liệu phải chính xác tuyệt đối.
@@ -20,11 +20,13 @@ from pathlib import Path
 from .config import PROJECT_DIR
 from .guard import _fold
 
-KB_DIR = PROJECT_DIR / "02_Data" / "kien_thuc"
+KB_DIR = PROJECT_DIR / "02_Data" / "clean" / "kien_thuc"
 TOP_K = 3
 MIN_COVERAGE = 0.5      # ít nhất nửa số từ có nghĩa trong câu hỏi phải nằm trong đoạn (chặn câu lạc đề)
 REL_SCORE = 0.45        # đoạn phụ phải đạt ít nhất 45% điểm của đoạn đầu, nếu không thì bỏ cho đỡ tốn token
 K1, B = 1.5, 0.75       # hai hằng số quen dùng của BM25
+CHARS_PER_TOKEN = 2.8   # ước lượng cho tiếng Việt, dùng khi cắt đoạn theo số token
+OVERLAP = 0.12          # hai đoạn liền nhau chồng lên nhau 12% để không cắt mất ý
 HEADING_WEIGHT = 3      # từ nằm trong tiêu đề mục quan trọng hơn từ trong thân bài
 
 # Từ quá chung, bỏ đi khi tìm (đã bỏ dấu)
@@ -38,6 +40,7 @@ class Chunk:
     tai_lieu: str
     muc: str
     noi_dung: str
+    id: str = ""            # ví dụ KT05-2 = mục thứ 2 của tài liệu KT05
 
 
 @dataclass(frozen=True)
@@ -57,16 +60,48 @@ def _terms(text: str) -> list[str]:
     return w + [f"{a} {b}" for a, b in zip(w, w[1:])]
 
 
-def load_chunks(kb_dir: Path = KB_DIR) -> list[Chunk]:
-    """Cắt mỗi file theo tiêu đề '## ': mỗi mục là một đoạn trọn ý, có nguồn rõ ràng để trích dẫn."""
+def read_doc(path: Path) -> tuple[dict, str]:
+    """Tách phần metadata (giữa hai dòng ---) khỏi nội dung. Metadata không đưa cho AI nên không tốn token."""
+    text = path.read_text(encoding="utf-8")
+    m = re.match(r"---\n(.*?)\n---\n", text, flags=re.S)
+    if not m:
+        return {"id": path.stem}, text
+    meta = dict(line.split(": ", 1) for line in m[1].splitlines() if ": " in line)
+    return {"id": path.stem, **meta}, text[m.end():]
+
+
+def _cat_theo_token(text: str, so_token: int) -> list[str]:
+    size, out, cur = int(so_token * CHARS_PER_TOKEN), [], []
+    for w in text.split():
+        if cur and len(" ".join(cur)) + 1 + len(w) > size:
+            out.append(" ".join(cur))
+            keep, n = [], 0
+            while cur and n < size * OVERLAP:
+                keep.insert(0, cur.pop()); n += len(keep[0]) + 1
+            cur = keep
+        cur.append(w)
+    return out + [" ".join(cur)] if cur else out
+
+
+def load_chunks(kb_dir: Path = KB_DIR, doan: str | int = "muc") -> list[Chunk]:
+    """doan="muc": cắt theo tiêu đề '## ', mỗi mục là một đoạn trọn ý, có nguồn rõ ràng để trích dẫn.
+    doan=800: cắt theo số token (bản gốc v0); tài liệu ngắn hơn 800 token thì cả tài liệu là một đoạn."""
     out = []
     for path in sorted(Path(kb_dir).glob("*.md")):
-        text = path.read_text(encoding="utf-8")
-        title = re.search(r"^# (.+)$", text, flags=re.M)
-        for part in re.split(r"^## ", text, flags=re.M)[1:]:
-            muc, _, body = part.partition("\n")
-            if body.strip():
-                out.append(Chunk(title[1].strip() if title else path.stem, muc.strip(), " ".join(body.split())))
+        meta, text = read_doc(path)
+        m = re.search(r"^# (.+)$", text, flags=re.M)
+        title = m[1].strip() if m else path.stem
+        parts = re.split(r"^## ", text, flags=re.M)[1:]
+        if doan == "muc":
+            for i, part in enumerate(parts, 1):
+                muc, _, body = part.partition("\n")
+                if body.strip():
+                    out.append(Chunk(title, muc.strip(), " ".join(body.split()), f"{meta['id']}-{i}"))
+        else:
+            pieces = _cat_theo_token("\n".join(parts), int(doan))
+            for i, p in enumerate(pieces, 1):
+                many = len(pieces) > 1
+                out.append(Chunk(title, title + (f" (phần {i})" if many else ""), p, meta["id"] + (f".{i}" if many else "")))
     return out
 
 
@@ -80,7 +115,7 @@ class Index:
         n = len(chunks)
         self.idf = {term: math.log(1 + (n - d + 0.5) / (d + 0.5)) for term, d in df.items()}
 
-    def search(self, question: str, k: int = TOP_K) -> list[Hit]:
+    def search(self, question: str, k: int = TOP_K, nguong: bool = True) -> list[Hit]:
         terms, words = set(_terms(question)), set(_words(question))
         if not words:
             return []
@@ -93,13 +128,14 @@ class Index:
         hits.sort(key=lambda h: -h.score)
         if not hits or hits[0].coverage < MIN_COVERAGE:
             return []
-        return [h for h in hits[:k] if h.score >= REL_SCORE * hits[0].score]
+        return [h for h in hits[:k] if not nguong or h.score >= REL_SCORE * hits[0].score]
 
 
-@lru_cache(maxsize=1)
-def get_index() -> Index:
-    return Index(load_chunks())
+@lru_cache(maxsize=4)
+def get_index(doan: str | int = "muc") -> Index:
+    return Index(load_chunks(doan=doan))
 
 
-def search(question: str, k: int = TOP_K) -> list[Hit]:
-    return get_index().search(question, k)
+def search(question: str, k: int = TOP_K, doan: str | int = "muc", nguong: bool = True) -> list[Hit]:
+    """Không có đoạn nào đủ khớp thì trả về rỗng ở MỌI phiên bản: chặn câu ngoài kho là quy tắc an toàn, không phải tối ưu."""
+    return get_index(doan).search(question, k, nguong)

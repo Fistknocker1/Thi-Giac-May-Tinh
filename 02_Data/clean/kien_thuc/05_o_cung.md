@@ -1,3 +1,14 @@
+---
+id: KT05
+title: Ổ cứng
+topic: Ổ cứng
+source_url: https://www.hp.com/us-en/tech-takes/laptops/glossary/memory-storage.html
+source_url_2: https://www.kingston.com/en/blog/pc-performance/nvme-vs-sata
+source_url_3: https://www.kingston.com/en/blog/pc-performance/benefits-of-ssd
+year: 2026
+updated_at: 2026-12-27
+trang_thai: ban nhap do AI soan, nhom chua duyet
+---
 # Ổ cứng
 
 ## SSD và HDD khác nhau thế nào?

@@ -59,6 +59,9 @@ def parse_intent(message: str, brands: list[str], con) -> dict:
     if any(w in m for w in OUT_OF_SCOPE_WORDS):
         out["intent"] = "out_of_scope"
         return out
+    if "tóm tắt" in m:
+        out["intent"] = "recap"
+        return out
     found_brands = [b for b in brands if re.search(rf"(?<!\w){re.escape(b.lower())}(?!\w)", m)]
     if KNOWLEDGE_PATTERNS.search(m) and not found_brands and "triệu" not in m and rag.search(message):
         out["intent"] = "knowledge"
