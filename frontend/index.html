@@ -5,33 +5,58 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Tư vấn laptop</title>
   <meta name="description" content="Hỏi về laptop bằng câu thường ngày. Câu trả lời kèm bảng so sánh lấy từ dữ liệu cấu hình và giá.">
-  <meta name="theme-color" content="#f6f7f9" media="(prefers-color-scheme: light)">
-  <meta name="theme-color" content="#131417" media="(prefers-color-scheme: dark)">
+  <meta name="theme-color" content="#0b0911">
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
   <!-- Be Vietnam Pro: kiểu chữ thiết kế cho tiếng Việt. Không tải được thì tự dùng font hệ thống. -->
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
   <!--
-    Bố cục (phiên bản 4, kiểu ứng dụng trò chuyện):
-    - Trái: thanh bên có nút "Cuộc trò chuyện mới" và lịch sử chat (lưu trên trình duyệt). Thu gọn được.
-    - Giữa: cuộc trò chuyện. Mỗi câu trả lời có bảng so sánh các máy tìm được ngay bên dưới.
-    - Điện thoại: thanh bên thành ngăn kéo, mở bằng nút menu.
+    Bố cục (phiên bản 5, tông đen tím):
+    - Trái: thanh bên có nút "Cuộc trò chuyện mới", ô tìm và lịch sử chat (lưu trên trình duyệt). Thu gọn được.
+    - Giữa, lúc chưa hỏi: bàn làm việc của robot trợ lý, ô nhập nằm giữa trang, sáu thẻ câu hỏi mẫu nối vào bên phải.
+    - Giữa, lúc đang trò chuyện: tin nhắn và bảng so sánh, ô nhập chuyển xuống cuối trang.
+    - Điện thoại: thanh bên thành ngăn kéo, ô nhập luôn ở cuối trang.
   -->
+
+  <!-- Mặt robot cỡ nhỏ, dùng lại ở logo và cạnh mỗi câu trả lời -->
+  <svg width="0" height="0" class="defs" aria-hidden="true" focusable="false">
+    <symbol id="face" viewBox="0 0 32 32">
+      <path d="M16 7V4" stroke="#a78bfa" stroke-width="2" stroke-linecap="round"/>
+      <circle cx="16" cy="3.4" r="2.2" fill="#a78bfa"/>
+      <rect x="1.5" y="13" width="4" height="9" rx="2" fill="#8b6cf6"/>
+      <rect x="26.5" y="13" width="4" height="9" rx="2" fill="#8b6cf6"/>
+      <rect x="4" y="7" width="24" height="21" rx="7" fill="#ddd3ff"/>
+      <rect x="7" y="10" width="18" height="15" rx="4.5" fill="#150f28"/>
+      <path d="M10.5 17.5q1.8-2.6 3.6 0M17.9 17.5q1.8-2.6 3.6 0M14.2 20.6q1.8 1.6 3.6 0" fill="none" stroke="#9df3e0" stroke-width="1.6" stroke-linecap="round"/>
+    </symbol>
+  </svg>
+
   <div class="app" id="app" data-side="open">
     <aside class="side" id="side" aria-label="Lịch sử trò chuyện">
       <div class="side-top">
+        <span class="logo side-label">
+          <svg class="face" aria-hidden="true"><use href="#face"/></svg>
+          Tư vấn laptop
+        </span>
         <button type="button" class="icon-btn menu-btn" aria-controls="side" aria-expanded="true" aria-label="Thu gọn thanh bên">
-          <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
+          <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4h12a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2zM10 4v16"/></svg>
         </button>
       </div>
 
-      <button type="button" id="new-chat" class="new-chat">
+      <button type="button" id="new-chat" class="new-chat" aria-label="Cuộc trò chuyện mới">
         <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
         <span class="side-label">Cuộc trò chuyện mới</span>
       </button>
+
+      <div id="search-box" class="search side-label" hidden>
+        <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M11 5a6 6 0 1 0 0 12 6 6 0 0 0 0-12zM15.5 15.5L20 20"/></svg>
+        <label for="search" class="sr-only">Tìm trong lịch sử</label>
+        <input id="search" type="search" placeholder="Tìm trong lịch sử" autocomplete="off">
+      </div>
 
       <nav class="recent side-label" aria-labelledby="recent-title">
         <h2 id="recent-title" class="recent-title">Gần đây</h2>
@@ -39,16 +64,15 @@
         <p id="history-empty" class="history-empty">Chưa có cuộc trò chuyện nào. Lịch sử chỉ lưu trên trình duyệt này.</p>
       </nav>
 
-      <p id="data-line" class="side-foot side-label">Đang kết nối dữ liệu…</p>
+      <p class="side-foot side-label"><span id="status-dot" class="dot" aria-hidden="true"></span><span id="data-line">Đang kết nối dữ liệu…</span></p>
     </aside>
     <div class="scrim" id="scrim" hidden></div>
 
     <main class="main">
-      <header class="bar">
+      <header class="topbar">
         <button type="button" class="icon-btn menu-btn bar-menu" aria-controls="side" aria-expanded="false" aria-label="Mở lịch sử trò chuyện">
           <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
         </button>
-        <span class="brand">Tư vấn laptop</span>
         <span id="chat-title" class="chat-title"></span>
       </header>
 
@@ -56,32 +80,76 @@
 
       <div id="stage" class="stage" tabindex="-1">
         <section id="welcome" class="welcome" aria-labelledby="welcome-title">
-          <h1 id="welcome-title">Bạn cần laptop để làm gì?</h1>
-          <p id="welcome-lead" class="lead">Hỏi bằng câu thường ngày. Mình tìm trong dữ liệu cấu hình và giá, rồi đưa các máy phù hợp vào bảng để bạn so sánh.</p>
+          <div class="desk">
+            <div class="hero">
+              <svg class="robot" viewBox="0 0 220 194" aria-hidden="true">
+                <defs>
+                  <linearGradient id="shell" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f6f2ff"/><stop offset="1" stop-color="#b7a4f6"/></linearGradient>
+                  <linearGradient id="deck" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#cfc2fb"/><stop offset="1" stop-color="#8f78e0"/></linearGradient>
+                  <linearGradient id="ear" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#8b6cf6"/><stop offset="1" stop-color="#5b37cf"/></linearGradient>
+                </defs>
+                <ellipse cx="110" cy="186" rx="96" ry="6" fill="#07050d" opacity=".55"/>
+                <path d="M110 32V17" stroke="#8b6cf6" stroke-width="5" stroke-linecap="round"/>
+                <circle cx="110" cy="12" r="8" fill="#8b6cf6"/><circle cx="107.500" cy="9.500" r="2.400" fill="#e4dbff"/>
+                <path d="M29 74C29 22 191 22 191 74" fill="none" stroke="#5b37cf" stroke-width="7" stroke-linecap="round"/>
+                <rect x="18" y="64" width="22" height="46" rx="11" fill="url(#ear)"/>
+                <rect x="180" y="64" width="22" height="46" rx="11" fill="url(#ear)"/>
+                <rect x="34" y="30" width="152" height="112" rx="28" fill="url(#shell)"/>
+                <rect x="47" y="43" width="126" height="86" rx="18" fill="#130d24"/>
+                <path d="M65 43h34L68 129h-3a18 18 0 0 1-18-18V61a18 18 0 0 1 18-18z" fill="#fff" opacity=".05"/>
+                <g fill="none" stroke="#9df3e0" stroke-width="6" stroke-linecap="round">
+                  <path class="eye" d="M75 86q10-14 20 0"/><path class="eye" d="M125 86q10-14 20 0"/><path d="M100 101q10 10 20 0"/>
+                </g>
+                <circle cx="70" cy="101" r="5" fill="#f472b6" opacity=".45"/><circle cx="150" cy="101" r="5" fill="#f472b6" opacity=".45"/>
+                <path d="M192 108c0 22-14 27-34 27" fill="none" stroke="#5b37cf" stroke-width="5" stroke-linecap="round"/>
+                <rect x="142" y="129" width="20" height="12" rx="6" fill="#7c5cf6"/>
+                <rect x="62" y="140" width="96" height="8" rx="4" fill="#3b2787"/>
+                <path d="M33 146h154a7 7 0 0 1 6 4l13 26a6 6 0 0 1-5 9H19a6 6 0 0 1-5-9l13-26a7 7 0 0 1 6-4z" fill="url(#deck)"/>
+                <path d="M42 154.500h138M36 163.500h149" stroke="#4a3399" stroke-width="5.500" stroke-dasharray="10 4"/>
+                <rect x="88" y="171" width="44" height="9" rx="3" fill="#7660cc"/>
+              </svg>
+              <div class="bubble-hello">
+                <p class="hello">Chào bạn!</p>
+                <h1 id="welcome-title">Bạn cần laptop để làm gì?</h1>
+                <p class="lead">Kể nhu cầu bằng câu thường ngày. Mình tìm trong dữ liệu rồi đưa các máy phù hợp vào bảng để bạn so sánh.</p>
+              </div>
+            </div>
 
-          <div class="pickers">
-            <div class="picker-row">
-              <p class="picker-label" id="need-label">Dùng để</p>
-              <div id="needs" class="chips" role="group" aria-labelledby="need-label"></div>
+            <div id="composer-slot" class="composer-slot"></div>
+
+            <div class="pickers">
+              <div class="picker-row">
+                <p class="picker-label" id="need-label">Dùng để</p>
+                <div id="needs" class="chips" role="group" aria-labelledby="need-label"></div>
+              </div>
+              <div class="picker-row">
+                <p class="picker-label" id="budget-label">Ngân sách</p>
+                <div id="budgets" class="chips" role="group" aria-labelledby="budget-label"></div>
+              </div>
             </div>
-            <div class="picker-row">
-              <p class="picker-label" id="budget-label">Ngân sách</p>
-              <div id="budgets" class="chips" role="group" aria-labelledby="budget-label"></div>
-            </div>
-            <p class="picker-hint" id="picker-hint">Chọn nhu cầu và ngân sách, câu hỏi sẽ hiện sẵn trong ô nhập để bạn sửa hoặc gửi</p>
+
+            <!-- Số liệu thật, lấy từ /health. Chưa kết nối được thì ẩn. -->
+            <dl id="facts" class="facts" hidden>
+              <div class="fact"><dt>Cấu hình laptop</dt><dd id="fact-count"></dd></div>
+              <div class="fact"><dt>Hãng</dt><dd id="fact-brands"></dd></div>
+              <div class="fact"><dt>Giá mới nhất ghi ngày</dt><dd id="fact-date"></dd></div>
+            </dl>
           </div>
 
-          <h2 class="samples-title">Hoặc thử một câu hỏi</h2>
-          <ul id="samples" class="samples"></ul>
+          <div class="try">
+            <h2 class="try-title">Hỏi thử một câu</h2>
+            <ul id="samples" class="samples"></ul>
+          </div>
         </section>
 
         <div id="log" class="log" role="log" aria-live="polite" aria-label="Tin nhắn"></div>
       </div>
 
-      <footer class="composer-wrap">
+      <footer id="composer-wrap" class="composer-wrap">
         <form id="composer" class="composer" autocomplete="off">
           <label for="input" class="sr-only">Câu hỏi về laptop</label>
           <textarea id="input" rows="1" maxlength="500" placeholder="Nhập câu hỏi về laptop"></textarea>
+          <span class="keys" aria-hidden="true"><kbd>Enter</kbd> để gửi, <kbd>Shift</kbd> <kbd>Enter</kbd> để xuống dòng</span>
           <button type="submit" id="send" class="send" aria-label="Gửi câu hỏi">
             <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M6 11l6-6 6 6"/></svg>
           </button>

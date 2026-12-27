@@ -1,6 +1,6 @@
 "use strict";
 /* ============================================================================
-   Giao diện chatbot tư vấn laptop (phiên bản 4, kiểu ứng dụng trò chuyện có lịch sử).
+   Giao diện chatbot tư vấn laptop (phiên bản 5, tông đen tím, có lịch sử).
    Trái: lịch sử chat (lưu trong localStorage của trình duyệt). Giữa: cuộc trò chuyện,
    mỗi câu trả lời kèm bảng so sánh các máy tìm được.
 
@@ -37,11 +37,14 @@ const BUDGETS = [
   { id: "b6", name: "40 – 60 triệu", phrase: "từ 40 đến 60 triệu" },
   { id: "b7", name: "Trên 60 triệu", phrase: "trên 60 triệu" },
 ];
-const SAMPLE_QUESTIONS = [
-  "Laptop dưới 20 triệu, RAM từ 16GB trở lên có những mẫu nào?",
-  "Laptop đồ họa từ 40 đến 60 triệu nên chọn máy nào?",
-  "Hãng nào có nhiều mẫu dưới 15 triệu nhất?",
-  "Màn hình OLED khác gì IPS?",
+// Sáu thẻ ở màn hình chào: mỗi thẻ là một loại câu hỏi chatbot trả lời được. Bấm là gửi đúng câu `question`.
+const SAMPLES = [
+  { name: "Lọc theo giá", question: "Laptop dưới 20 triệu, RAM từ 16GB trở lên", icon: "tag", tone: "#f58ac0" },
+  { name: "Tìm theo card", question: "Có máy nào dùng card RTX 5060 không?", icon: "chip", tone: "#45d6bd" },
+  { name: "So sánh máy", question: "So sánh IdeaPad Slim 3 và Aspire 7 về CPU, RAM và giá", icon: "compare", tone: "#f7c14d" },
+  { name: "Xếp hạng", question: "Laptop nào nhẹ nhất dưới 30 triệu?", icon: "feather", tone: "#74b3fb" },
+  { name: "Thống kê hãng", question: "Hãng nào có nhiều mẫu dưới 15 triệu nhất?", icon: "bars", tone: "#ad95fb" },
+  { name: "Hỏi kiến thức", question: "Màn hình OLED khác gì IPS?", icon: "book", tone: "#fb9d62" },
 ];
 
 // Biểu tượng (khung 24x24, nét mảnh). Mỗi chuỗi là dữ liệu đường vẽ của thẻ <path>.
@@ -51,7 +54,10 @@ const ICONS = {
   palette: "M12 3a9 9 0 1 0 0 18c1.1 0 1.6-.8 1.3-1.6-.3-1 .3-1.9 1.4-1.9H17a4 4 0 0 0 4-4c0-5-4-10.5-9-10.5zM7.5 11h.01M10 7.5h.01M14.5 7.5h.01",
   book: "M4 5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2zM4 19a2 2 0 0 1 2-2h13",
   feather: "M20 4C9 4 5 11 5 17M5 17l-1 3M8 14c4 0 9-1 12-10",
-  laptop: "M5 6a1 1 0 0 1 1-1h12a1 1 0 0 1 1 1v9H5zM2 19h20",
+  tag: "M4 4h8l8 8-8 8-8-8zM8 8h.01",
+  chip: "M7 7h10v10H7zM10 4v3M14 4v3M10 17v3M14 17v3M4 10h3M4 14h3M17 10h3M17 14h3",
+  compare: "M4 5h6v14H4zM14 5h6v14h-6z",
+  bars: "M5 20v-6M12 20V5M19 20v-10",
   chat: "M5 5h14v10H9l-4 4z",
   trash: "M5 7h14M10 7V5h4v2M7 7l1 12h8l1-12",
   sort: "M8 10l4-4 4 4M8 14l4 4 4-4",
@@ -91,6 +97,9 @@ function composeGuidedQuestion(need, budget) { // ghép lựa chọn nhanh thàn
 function titleFrom(text) {                     // tiêu đề cuộc trò chuyện = câu hỏi đầu, cắt gọn
   const t = String(text || "").replace(/\s+/g, " ").trim();
   return t.length > 60 ? `${t.slice(0, 57).trimEnd()}…` : t || "Cuộc trò chuyện";
+}
+function foldText(text) {                      // bỏ dấu để tìm lịch sử: "Lập trình" khớp "lap trinh"
+  return String(text || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/đ/g, "d").trim();
 }
 function splitInline(text) {                   // "a **b** c" -> [{text:"a ",bold:false},{text:"b",bold:true},...]
   const parts = []; const re = /\*\*([^*]+)\*\*/g; let last = 0, m;
@@ -222,15 +231,17 @@ function h(tag, attrs = {}, ...kids) {
   }
   return el;
 }
-function icon(name) {
-  const NS = "http://www.w3.org/2000/svg";
-  const svg = document.createElementNS(NS, "svg");
-  svg.setAttribute("class", "ic"); svg.setAttribute("viewBox", "0 0 24 24"); svg.setAttribute("aria-hidden", "true");
-  const path = document.createElementNS(NS, "path");
-  path.setAttribute("d", ICONS[name] || "");
-  svg.append(path);
-  return svg;
+const SVG_NS = "http://www.w3.org/2000/svg";
+function svg(tag, attrs, ...kids) {
+  const el = document.createElementNS(SVG_NS, tag);
+  for (const [k, v] of Object.entries(attrs)) el.setAttribute(k, v);
+  el.append(...kids);
+  return el;
 }
+const icon = (name) => svg("svg", { class: "ic", viewBox: "0 0 24 24", "aria-hidden": "true" }, svg("path", { d: ICONS[name] || "" }));
+const face = () => svg("svg", { class: "face" }, svg("use", { href: "#face" }));        // mặt robot, vẽ sẵn trong index.html
+const wire = () => svg("svg", { class: "wire", viewBox: "0 0 52 40", "aria-hidden": "true" },   // dây nối thẻ với khung lớn
+  svg("path", { d: "M8 32h10q8 0 8-6t8-6h18" }), svg("circle", { cx: "4", cy: "32", r: "3" }));
 function inlineNodes(text) {
   return splitInline(text).map((p) => (p.bold ? h("strong", { text: p.text }) : p.text));
 }
@@ -333,6 +344,7 @@ function init() {
   const input = $("input"), sendBtn = $("send"), newBtn = $("new-chat"), counter = $("counter");
   const banner = $("banner"), historyList = $("history"), historyEmpty = $("history-empty");
   const scrim = $("scrim"), chatTitle = $("chat-title"), side = $("side");
+  const search = $("search"), composerSlot = $("composer-slot"), composerWrap = $("composer-wrap");
   const menuBtns = [...document.querySelectorAll(".menu-btn")];
   const reduceMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
   const finePointer = matchMedia("(pointer: fine)").matches;
@@ -398,12 +410,17 @@ function init() {
   });
   const sideClosedSaved = (() => { try { return localStorage.getItem(SIDE_KEY) === "1"; } catch { return false; } })();
   setSide(narrow.matches ? false : !sideClosedSaved, { save: false });
-  narrow.addEventListener("change", () => setSide(narrow.matches ? false : !sideClosedSaved, { save: false }));
+  narrow.addEventListener("change", () => { setSide(narrow.matches ? false : !sideClosedSaved, { save: false }); placeComposer(); });
 
   /* ---- danh sách lịch sử ---- */
   function renderHistory() {
-    historyEmpty.hidden = conversations.length > 0;
-    historyList.replaceChildren(...conversations.map((c) => {
+    $("search-box").hidden = conversations.length === 0;
+    if (!conversations.length) search.value = "";
+    const q = foldText(search.value);
+    const shown = q ? conversations.filter((c) => foldText(c.title).includes(q)) : conversations;
+    historyEmpty.hidden = shown.length > 0;
+    historyEmpty.textContent = q ? "Không có cuộc trò chuyện nào khớp" : "Chưa có cuộc trò chuyện nào. Lịch sử chỉ lưu trên trình duyệt này.";
+    historyList.replaceChildren(...shown.map((c) => {
       const isCurrent = current && current.id === c.id;
       const open = h("button", { type: "button", class: "conv", "aria-current": isCurrent ? "page" : null, title: c.title },
         icon("chat"), h("span", { class: "conv-title", text: c.title }));
@@ -413,6 +430,7 @@ function init() {
       return h("li", { class: isCurrent ? "on" : null }, open, del);
     }));
   }
+  search.addEventListener("input", renderHistory);
   function deleteConversation(id) {
     const c = conversations.find((x) => x.id === id);
     if (!c || busy) return;
@@ -428,12 +446,20 @@ function init() {
   const scrollToBottom = () => stage.scrollTo({ top: stage.scrollHeight, behavior: reduceMotion ? "auto" : "smooth" });
   const userRow = (text) => h("div", { class: "msg user" }, h("div", { class: "bubble" }, h("p", { text })));
   const botRow = (...bodyKids) => h("div", { class: "msg bot" },
-    h("div", { class: "avatar", "aria-hidden": "true" }, icon("laptop")), h("div", { class: "body" }, bodyKids));
+    h("div", { class: "avatar", "aria-hidden": "true" }, face()), h("div", { class: "body" }, bodyKids));
   const botAnswer = (reply, data) => botRow(h("div", { class: "reply" }, richText(reply)),
     data ? buildResult(data) : null,
     data && usageText(data.su_dung) ? h("p", { class: "usage", text: usageText(data.su_dung) }) : null);
 
-  function showWelcome(on) { welcome.hidden = !on; app.classList.toggle("is-empty", on); }
+  // Chưa hỏi gì: ô nhập nằm giữa trang, dưới robot. Đã hỏi (hoặc trên điện thoại): ô nhập ở cuối trang.
+  function placeComposer() {
+    const home = !welcome.hidden && !narrow.matches ? composerSlot : composerWrap;
+    if (form.parentElement === home) return;
+    const focused = form.contains(document.activeElement) ? document.activeElement : null;
+    home.prepend(form);
+    focused?.focus();                  // chuyển chỗ làm mất tiêu điểm, đặt lại để khách gõ tiếp
+  }
+  function showWelcome(on) { welcome.hidden = !on; app.classList.toggle("is-empty", on); placeComposer(); }
   function setTitle() { chatTitle.textContent = current ? current.title : ""; document.title = current ? `${current.title} · Tư vấn laptop` : "Tư vấn laptop"; }
 
   function addTyping() {
@@ -551,8 +577,13 @@ function init() {
       budgetBtns.set(bd.id, b);
       return b;
     }));
-    $("samples").append(...SAMPLE_QUESTIONS.map((q) =>
-      h("li", {}, h("button", { type: "button", class: "sample", text: q, onclick: () => send(q) }))));
+    $("samples").append(...SAMPLES.map((s) => {
+      const li = h("li", {}, wire(), h("button", { type: "button", class: "sample", onclick: () => send(s.question) },
+        h("span", { class: "tile" }, icon(s.icon)),
+        h("span", {}, h("span", { class: "sample-name", text: s.name }), h("span", { class: "sample-q", text: s.question }))));
+      li.style.setProperty("--tone", s.tone);
+      return li;
+    }));
   }
 
   /* ---- ô nhập ---- */
@@ -574,15 +605,20 @@ function init() {
       const info = await api("/health");
       if (info.so_laptop) {
         const n = info.so_laptop.toLocaleString("vi-VN");
-        $("data-line").textContent = `${n} cấu hình laptop trong dữ liệu`;
-        $("welcome-lead").textContent = `Hỏi bằng câu thường ngày. Mình tìm trong ${n} cấu hình laptop, rồi đưa các máy phù hợp vào bảng để bạn so sánh.`;
+        $("data-line").textContent = `Có ${n} cấu hình laptop`;
+        $("status-dot").classList.add("ok");
+        const date = formatDate(info.ngay_moi_nhat);
+        if (info.so_hang && date) {
+          $("fact-count").textContent = n; $("fact-brands").textContent = String(info.so_hang); $("fact-date").textContent = date;
+          $("facts").hidden = false;
+        }
       }
       if (info.llm_mode === "mock") {
         banner.textContent = "Đang chạy thử nghiệm: lời trả lời chưa do AI thật viết. Bảng máy vẫn lấy từ dữ liệu.";
         banner.hidden = false;
       }
     } catch (e) {
-      $("data-line").textContent = "Chưa kết nối được dữ liệu";
+      $("data-line").textContent = "Chưa kết nối được dữ liệu"; $("status-dot").classList.add("bad");
       banner.textContent = e.message; banner.className = "banner error"; banner.hidden = false;
     }
   }
@@ -593,6 +629,6 @@ function init() {
 
 if (typeof document !== "undefined") init();
 if (typeof module !== "undefined") {
-  module.exports = { formatDate, formatKg, hostOf, composeGuidedQuestion, titleFrom, splitInline, parseBlocks,
+  module.exports = { formatDate, formatKg, hostOf, composeGuidedQuestion, titleFrom, foldText, splitInline, parseBlocks,
     groupByRequest, sortRows, bestValue, scopeText, usageText, keepUsage, errorText, cleanConversations, keepData, NEEDS, BUDGETS, COLUMNS };
 }

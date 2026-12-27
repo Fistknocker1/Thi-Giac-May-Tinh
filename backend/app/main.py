@@ -67,9 +67,11 @@ def health():
     con = connect(settings.db_path)
     try:
         meta = get_meta(con)
+        so_hang = con.execute("SELECT COUNT(DISTINCT hang_id) FROM laptop").fetchone()[0]
     finally:
         con.close()
-    return {"status": "ok", "llm_mode": settings.llm_mode, "so_laptop": meta["so_laptop"]}
+    return {"status": "ok", "llm_mode": settings.llm_mode, "so_laptop": meta["so_laptop"],
+            "so_hang": so_hang, "ngay_moi_nhat": meta["ngay_moi_nhat"]}
 
 
 @app.post("/chat", response_model=ChatResponse)
