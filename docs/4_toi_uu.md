@@ -20,11 +20,11 @@ Cùng bộ câu hỏi, cùng cách đếm, trung bình cho một câu (ước t�
 
 | Loại câu hỏi | Lượt gọi AI | Token vào | Chi phí | Giảm tổng token |
 |---|---|---|---|---|
-| Câu mới, tự gõ | 2 -> 2 | 3.588 -> 2.997 | 37,60đ -> 33,76đ | 15% |
-| Câu nối tiếp (có lịch sử) | 2 -> 2 | 4.158 -> 3.203 | 41,71đ -> 35,50đ | 21% |
-| Bấm nút chọn nhanh | 2 -> 1 | 3.643 -> 1.817 | 40,49đ -> 22,71đ | 49% |
-| Hỏi kiến thức (RAG) | 2 -> 2 | 1.791 -> 1.791 | 20,22đ -> 20,22đ | 0% |
-| Hỏi lại câu đã hỏi | 2 -> 0 | 2.852 -> 0 | 30,10đ -> 0đ | 100% |
+| Câu mới, tự gõ | 2 -> 2 | 3.790 -> 3.198 | 39,89đ -> 36,04đ | 14% |
+| Câu nối tiếp (có lịch sử) | 2 -> 2 | 4.352 -> 3.398 | 43,25đ -> 37,04đ | 20% |
+| Bấm nút chọn nhanh | 2 -> 1 | 3.838 -> 1.817 | 42,49đ -> 23,17đ | 51% |
+| Hỏi kiến thức (RAG) | 2 -> 2 | 1.986 -> 1.986 | 21,76đ -> 21,76đ | 0% |
+| Hỏi lại câu đã hỏi | 2 -> 0 | 3.047 -> 0 | 31,64đ -> 0đ | 100% |
 
 Không nên gộp thành một con số "giảm X%" chung, vì nó phụ thuộc vào tỷ lệ từng loại câu hỏi của người dùng thật.
 Câu kiến thức không giảm vì chỉ hưởng lợi khi được hỏi lại.

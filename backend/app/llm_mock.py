@@ -8,6 +8,7 @@ from __future__ import annotations
 import re
 
 from . import rag
+from .search import extract_gpu
 
 OUT_OF_SCOPE_WORDS = ["cổ phiếu", "chứng khoán", "thời tiết", "bitcoin", "tỷ giá", "bóng đá", "xổ số", "nấu ăn"]
 LAPTOP_WORDS = ["laptop", "máy", "hãng", "ram", "ssd", "cpu", "gpu", "card", "màn hình", "inch", "pin",
@@ -30,7 +31,7 @@ def _blank() -> dict:
     return {
         "intent": "search", "hang": [], "model_keywords": [], "gia_min": None, "gia_max": None,
         "ram_min": None, "ssd_min_gb": None, "inch_min": None, "inch_max": None, "can_nang_max": None,
-        "gpu_roi": None, "cam_ung": None, "he_dieu_hanh": None, "cpu_keyword": None, "use_case": None,
+        "gpu_roi": None, "cam_ung": None, "he_dieu_hanh": None, "cpu_keyword": None, "gpu_keyword": None, "use_case": None,
         "sort_by": None, "sort_dir": None, "limit": None, "unsupported": [], "clarify_question": None,
     }
 
@@ -62,7 +63,8 @@ def parse_intent(message: str, brands: list[str], con) -> dict:
     if KNOWLEDGE_PATTERNS.search(m) and not found_brands and "triệu" not in m and rag.search(message):
         out["intent"] = "knowledge"
         return out
-    if not found_brands and not any(w in m for w in LAPTOP_WORDS):
+    gpu, m_khong_gpu = extract_gpu(m)
+    if not found_brands and not gpu and not any(w in m for w in LAPTOP_WORDS):
         out["intent"] = "out_of_scope"
         return out
     out["hang"] = found_brands
@@ -111,6 +113,10 @@ def parse_intent(message: str, brands: list[str], con) -> dict:
         out["can_nang_max"] = _f(kg[1])
     if re.search(r"card\s*(?:đồ họa\s*)?rời", m):
         out["gpu_roi"] = True
+    out["gpu_keyword"] = gpu
+    cpu = re.search(r"(?<!\w)(?:core\s+)?(?:i[3579](?:[- ]\d{4,5}[a-z]*)?|ultra\s+x?[579]|ryzen\s+(?:ai\s+)?[3579])(?!\w)", m)
+    if cpu:
+        out["cpu_keyword"] = cpu[0]
     if re.search(r"(?<!\w)pin(?!\w)", m):
         out["unsupported"] = ["pin"]
 
@@ -131,14 +137,14 @@ def parse_intent(message: str, brands: list[str], con) -> dict:
 
     # --- tên model cụ thể
     if out["intent"] == "search":
-        words = re.findall(r"[\w+\-\"']+", m)
+        words = re.findall(r"[\w+\-\"']+", m_khong_gpu.replace(cpu[0], " ") if cpu else m_khong_gpu)
         phrase = _find_model_in_db(words, con)
         if phrase:
             out["model_keywords"] = [phrase]
             out["hang"] = []
         else:
             ask = re.search(r"(.+?)\s+giá\s+bao\s+nhiêu", message, flags=re.I)
-            if ask:
+            if ask and not gpu:
                 out["model_keywords"] = [_strip_generic(ask[1])]
                 out["hang"] = []
         if not out["model_keywords"] and out["hang"] and "dòng" in m:

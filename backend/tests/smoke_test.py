@@ -448,5 +448,44 @@ check("máy thuộc 2 đợt -> nêu cả 2 ngày, không gán ngày mới cho g
 check("câu nhắc giá: 1 ngày và 2 ngày", cau_gia("2026-11-15", "2026-11-15") == "giá tham khảo tại ngày 15/11/2026"
       and cau_gia("2026-11-15", "2026-12-27") == "giá tham khảo, ghi nhận từ ngày 15/11/2026 đến ngày 27/12/2026")
 
+from app.search import _filter_clauses  # noqa: E402
+
+print("\n" + "=" * 70, "\nH. TÌM THEO TÊN CARD ĐỒ HỌA VÀ CPU\n" + "=" * 70)
+
+
+def dem(sql):
+    return db.execute(f"SELECT COUNT(*) FROM laptop WHERE {sql}").fetchone()[0]
+
+
+def chay(**raw):                                      # JSON giả như AI trả về -> chạy thật trên CSDL
+    c = connect(S.db_path)
+    try:
+        return run_intent(c, normalize_intent({"intent": "search", **raw}, list_brands(c)))
+    finally:
+        c.close()
+
+
+n5060 = dem("gpu LIKE '%RTX 5060 %'")
+moi = dem("gpu LIKE '%RTX 5060 %' AND ngay_thu_thap = '2026-12-27'")
+check("CSDL có máy RTX 5060 ở cả đợt cũ và đợt mới", 0 < moi < n5060, f"({n5060} máy, {moi} máy mới)")
+for hoi in ("Có máy nào dùng card 5060 không?", "laptop rtx5060", "laptop card RTX 5060 giá bao nhiêu"):
+    r = ask(hoi)
+    check(f"'{hoi}' -> đủ {n5060} máy, đúng card", r["tong_so_phu_hop"] == n5060 and all("RTX 5060 " in x["gpu"] for x in r["results"]))
+for ten, raw in {"đúng ô": {"gpu_keyword": "NVIDIA GeForce RTX 5060 8GB"}, "nhầm sang tên máy": {"model_keywords": ["RTX 5060"]},
+                 "nhầm sang mục chưa hỗ trợ": {"unsupported": ["card RTX 5060"]},
+                 "nhầm NVIDIA là hãng máy": {"hang": ["NVIDIA"], "model_keywords": ["5060"]}}.items():
+    check(f"AI điền tên card {ten} -> vẫn ra {n5060} máy", chay(**raw).total == n5060)
+check("RTX 5070 không lẫn RTX 5070 Ti", chay(gpu_keyword="RTX 5070").total == dem("gpu LIKE '%RTX 5070 (%'")
+      and chay(gpu_keyword="RTX 5070Ti").total == dem("gpu LIKE '%RTX 5070 Ti%'"))
+check("RTX 50 series = 5050 + 5060 + 5070 + 5080 + 5090", chay(gpu_keyword="RTX 50 series").total == dem("gpu LIKE '%GeForce RTX 50%'"))
+r = ask("laptop card rtx 6090")
+check("card không có trong CSDL -> không tìm thấy, không đưa máy khác", not r["results"] and "không tìm thấy" in r["reply"])
+doc = "RTX 5060zz' OR '1'='1' --"
+w_doc, p_doc = _filter_clauses(normalize_intent({"intent": "search", "gpu_keyword": doc}, []))
+check("tên card không bị ghép vào SQL", "zz" not in " ".join(w_doc) and any("5060zz" in str(x) for x in p_doc)
+      and chay(gpu_keyword=doc).total == 0)
+check("CPU: 'i7 13620H' và 'Intel i5' đều tìm được", chay(cpu_keyword="i7 13620H").total == dem("cpu LIKE '%i7-13620H%'")
+      and chay(cpu_keyword="Intel i5").total == dem("cpu LIKE '%Core i5%'"))
+
 print(f"\nKẾT QUẢ: {passed} đạt, {failed} lỗi")
 sys.exit(1 if failed else 0)

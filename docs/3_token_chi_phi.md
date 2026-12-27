@@ -20,7 +20,7 @@ Gói miễn phí không thu tiền nhưng giới hạn số lượt gọi. Mọi
 chi phí (USD) = (token vào x 0,25 + token ra x 1,50) / 1.000.000
 ```
 
-Ví dụ một câu mới tự gõ, đã tối ưu: (2.997 x 0,25 + 366 x 1,50) / 1.000.000 = 0,0013 USD, khoảng **34 đồng**
+Ví dụ một câu mới tự gõ, đã tối ưu: (3.198 x 0,25 + 391 x 1,50) / 1.000.000 = 0,0014 USD, khoảng **36 đồng**
 với tỷ giá giả định 26.000đ/USD.
 
 ## Bảng đo
@@ -33,10 +33,10 @@ Trung bình cho một câu hỏi, sau khi tối ưu, đo ngày 27/12/2026:
 
 | Loại câu hỏi | Lượt gọi AI | Token vào | Token ra | Chi phí | 1.000 câu |
 |---|---|---|---|---|---|
-| Câu mới, tự gõ | 2 | 2.997 | 366 | 33,76đ | khoảng 33.800đ |
-| Câu nối tiếp (có lịch sử) | 2 | 3.203 | 376 | 35,50đ | khoảng 35.500đ |
-| Bấm nút chọn nhanh | 1 | 1.817 | 279 | 22,71đ | khoảng 22.700đ |
-| Hỏi kiến thức (RAG) | 2 | 1.791 | 220 | 20,22đ | khoảng 20.200đ |
+| Câu mới, tự gõ | 2 | 3.198 | 391 | 36,04đ | khoảng 36.000đ |
+| Câu nối tiếp (có lịch sử) | 2 | 3.398 | 384 | 37,04đ | khoảng 37.000đ |
+| Bấm nút chọn nhanh | 1 | 1.817 | 291 | 23,17đ | khoảng 23.200đ |
+| Hỏi kiến thức (RAG) | 2 | 1.986 | 227 | 21,76đ | khoảng 21.800đ |
 | Hỏi lại câu đã hỏi | 0 | 0 | 0 | 0đ | 0đ |
 
 ### Đây là số ƯỚC TÍNH, chưa gọi Gemini thật

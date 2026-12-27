@@ -102,7 +102,8 @@ def render_plain(payload: dict) -> str:
     for r in shown:
         kg = f"{r['can_nang_kg']} kg" if r["can_nang_kg"] else "chưa có dữ liệu cân nặng"
         tag = f"[{r['yeu_cau']}] " if r.get("yeu_cau") else ""
-        lines.append(f"- {tag}{r['ten_model']}: CPU {r['cpu']}, RAM {r['ram_gb']}GB, "
+        card = f"card {r['gpu']}, " if r["card_roi"] == "Có" else ""
+        lines.append(f"- {tag}{r['ten_model']}: CPU {r['cpu']}, {card}RAM {r['ram_gb']}GB, "
                      f"{r['o_cung'] or 'chưa có dữ liệu ổ cứng'}, {kg}, giá {r['gia_hien_thi']}")
     if len(rows) > len(shown):
         lines.append(f"Còn {len(rows) - len(shown)} máy khác trong bảng so sánh bên dưới.")

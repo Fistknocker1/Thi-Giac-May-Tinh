@@ -53,6 +53,7 @@ INTENT_SCHEMA = {
         "cam_ung": _NULLABLE("boolean"),
         "he_dieu_hanh": {"type": ["string", "null"], "enum": ["Windows", "macOS", "Chrome OS", None]},
         "cpu_keyword": _NULLABLE("string"),
+        "gpu_keyword": _NULLABLE("string"),
         "use_case": {"type": ["string", "null"], "enum": sorted(USE_CASE_RULES) + [None]},
         "sort_by": {"type": ["string", "null"], "enum": ["gia", "can_nang", "ram", None]},
         "sort_dir": {"type": ["string", "null"], "enum": ["asc", "desc", None]},

@@ -37,6 +37,57 @@ SELECT_COLS = """l.id, h.ten_hang AS hang, l.ten_model, l.cpu, l.gpu, l.gpu_roi,
     l.can_nang_kg, l.gia_vnd"""
 FROM_JOIN = "FROM laptop AS l JOIN hang AS h ON h.id = l.hang_id"
 
+# ------------------------------------------------------------------ TÊN CARD ĐỒ HỌA VÀ CPU
+# Tên card viết trong câu: "RTX 5060", "rtx5060 ti", "card 5060", "RTX 50 series", "GTX 1650", "MX330"
+_GPU_IN_TEXT = re.compile(
+    r"(?<!\w)(?:(?:nvidia|geforce|card|vga|gpu)\s+)*"
+    r"(?:(?:rtx|gtx)\s*-?\s*(?:pro\s*)?\d{2,4}(?:xx)?|mx\s*\d{3}|[2-5]0[5-9]0)(?:\s*(?:ti|super)(?!\w))?(?:\s*series)?(?!\w)", re.I)
+_GPU_NOISE = {"card", "vga", "gpu", "đồ", "họa", "hoạ", "rời", "màn", "hình", "laptop", "series", "dòng", "chip"}
+_CPU_NOISE = {"cpu", "chip", "intel", "amd", "apple", "qualcomm", "dòng", "vi", "xử", "lý"}
+_CHIP_BRANDS = {"nvidia": "gpu", "geforce": "gpu", "intel": "cpu", "amd": "cpu", "qualcomm": "cpu"}
+
+
+def extract_gpu(text: str) -> tuple[str | None, str]:
+    """Tách tên card khỏi câu: 'ASUS TUF rtx 5060' -> ('rtx 5060', 'ASUS TUF'). Không có thì (None, câu gốc)."""
+    found = [re.sub(r"^(?:(?:card|vga|gpu)\s+)+", "", m.group(0).strip(), flags=re.I) for m in _GPU_IN_TEXT.finditer(text)]
+    if not found:
+        return None, text
+    return " hoặc ".join(found), re.sub(r"\s+", " ", _GPU_IN_TEXT.sub(" ", text)).strip()
+
+
+def _gpu_tokens(name: str) -> list[str]:
+    s = re.sub(r"\b(rtx|gtx)\s*-?\s*(?=\d)", r"\1 ", name.lower())
+    s = re.sub(r"(\d{4})\s*(ti|super)\b", r"\1 \2", s)                    # 5070ti -> 5070 ti
+    s = re.sub(r"\bmx\s+(?=\d)", "mx", re.sub(r"\b\d+\s*gb\b", " ", s))    # bỏ dung lượng VRAM
+    return [t for t in re.findall(r"[\w+.-]+", s) if t not in _GPU_NOISE]
+
+
+def _gpu_clause(keyword: str):
+    """So khớp theo TỪNG TỪ nguyên vẹn: 'nvidia rtx 5060' khớp 'NVIDIA GeForce RTX 5060 (Laptop)', '500' không khớp '5000'.
+    Hỏi '5070' thì không lẫn '5070 Ti' vì đó là card khác."""
+    col = "(' ' || LOWER(l.gpu) || ' ')"
+    parts, params = [], []
+    for name in re.split(r"\s*(?:,|/|\bhoặc\b|\bor\b)\s*", keyword, flags=re.I):
+        toks = _gpu_tokens(name)
+        sub = []
+        for t in toks:
+            sub.append(f"{col} LIKE ? ESCAPE '\\'")
+            series = re.fullmatch(r"([1-5]0)(?:xx)?", t)
+            if series:                                     # 'RTX 50 series' -> 5050, 5060...
+                params.append(f"% {series[1]}__ %")
+                sub.append(f"{col} NOT LIKE '% pro %'")
+            else:
+                params.append(_like(f" {t} "))
+        if any(re.fullmatch(r"\d{4}", t) for t in toks) and "ti" not in toks:
+            sub.append(f"{col} NOT LIKE '% ti %'")
+        if sub:
+            parts.append("(" + " AND ".join(sub) + ")")
+    return "(" + " OR ".join(parts) + ")", params
+
+
+def _cpu_text(s: str) -> str:
+    return " ".join(t for t in s.lower().replace("-", " ").split() if t not in _CPU_NOISE)
+
 
 # ------------------------------------------------------------------ Ý ĐỊNH
 @dataclass
@@ -56,6 +107,7 @@ class Intent:
     cam_ung: bool | None = None
     he_dieu_hanh: str | None = None
     cpu_keyword: str | None = None
+    gpu_keyword: str | None = None
     use_case: str | None = None
     sort_by: str | None = None
     sort_dir: str = "asc"
@@ -130,6 +182,7 @@ def normalize_intent(raw: dict, brands: list[str]) -> Intent:
     hdh = _clean_text(raw.get("he_dieu_hanh"), 20)
     it.he_dieu_hanh = OS_MAP.get(hdh.lower()) if hdh else None
     it.cpu_keyword = _clean_text(raw.get("cpu_keyword"), 40)
+    it.gpu_keyword = _clean_text(raw.get("gpu_keyword"), 60)
     it.use_case = raw.get("use_case") if raw.get("use_case") in USE_CASE_RULES else None
     it.sort_by = raw.get("sort_by") if raw.get("sort_by") in SORT_COLUMNS else None
     it.sort_dir = "desc" if raw.get("sort_dir") == "desc" else "asc"
@@ -143,12 +196,48 @@ def normalize_intent(raw: dict, brands: list[str]) -> Intent:
         if u:
             it.unsupported.append(u)
     it.clarify_question = _clean_sentence(raw.get("clarify_question"), 300)
+    _sap_xep_lai_linh_kien(it)
     return it
+
+
+def _sap_xep_lai_linh_kien(it: Intent) -> None:
+    """AI đôi khi để tên card, tên hãng chip nhầm ô (tên máy, hãng, mục chưa hỗ trợ). Chuyển về đúng ô,
+    nếu không hệ thống sẽ đi tìm một MÁY tên 'RTX 5060' rồi báo không có."""
+    gpus = []
+    if it.intent != "compare":
+        kept = []
+        for kw in it.model_keywords:
+            gpu, rest = extract_gpu(kw)
+            if gpu:
+                gpus.append(gpu)
+            if rest and (not gpu or _clean_text(rest, 80).lower() not in _GPU_NOISE):
+                kept.append(rest)
+        it.model_keywords = kept
+    kept = []
+    for u in it.unsupported:
+        gpu, _ = extract_gpu(u)
+        if gpu:
+            gpus.append(gpu)
+        else:
+            kept.append(u)
+    it.unsupported = kept
+    if gpus and not it.gpu_keyword:
+        it.gpu_keyword = " hoặc ".join(dict.fromkeys(gpus))
+    for b in list(it.unknown_brands):
+        kind = _CHIP_BRANDS.get(b.lower())
+        if kind:
+            it.unknown_brands.remove(b)
+            if kind == "gpu":
+                it.gpu_keyword = it.gpu_keyword or b
+            else:
+                it.cpu_keyword = it.cpu_keyword or b
+    if it.gpu_keyword and not _gpu_tokens(it.gpu_keyword):   # chỉ còn "card đồ họa": không phải tên card
+        it.gpu_keyword = None
 
 
 def has_constraints(it: Intent) -> bool:
     return bool(
-        it.hang or it.unknown_brands or it.model_keywords or it.use_case or it.cpu_keyword
+        it.hang or it.unknown_brands or it.model_keywords or it.use_case or it.cpu_keyword or it.gpu_keyword
         or it.he_dieu_hanh or any(v is not None for v in (
             it.gia_min, it.gia_max, it.ram_min, it.ssd_min_gb, it.inch_min, it.inch_max,
             it.can_nang_max, it.gpu_roi, it.cam_ung))
@@ -195,6 +284,8 @@ def describe_filters(it: Intent) -> str:
         p.append(f"hệ điều hành {it.he_dieu_hanh}")
     if it.cpu_keyword:
         p.append(f"CPU chứa '{it.cpu_keyword}'")
+    if it.gpu_keyword:
+        p.append(f"card đồ họa {it.gpu_keyword}")
     if it.use_case:
         p.append(f"nhu cầu {USE_CASE_RULES[it.use_case]['ten']} ({USE_CASE_RULES[it.use_case]['mo_ta']})")
     return ", ".join(p) if p else "không có điều kiện cụ thể"
@@ -231,7 +322,12 @@ def _filter_clauses(it: Intent):
     if it.he_dieu_hanh:
         where.append("l.he_dieu_hanh = ?"); params.append(it.he_dieu_hanh)
     if it.cpu_keyword:
-        where.append("LOWER(l.cpu) LIKE ? ESCAPE '\\'"); params.append(_like(it.cpu_keyword.lower()))
+        # bỏ gạch nối ở cả hai phía để 'i7 13620H' khớp 'i7-13620H'; bỏ tên hãng chip để 'Intel i5' khớp 'Intel Core i5'
+        where.append("(' ' || REPLACE(LOWER(l.cpu), '-', ' ')) LIKE ? ESCAPE '\\'")
+        params.append(_like(" " + (_cpu_text(it.cpu_keyword) or it.cpu_keyword.lower())))
+    if it.gpu_keyword:
+        c, cp = _gpu_clause(it.gpu_keyword)
+        where.append(c); params += cp
     if it.use_case:
         where.append("(" + USE_CASE_RULES[it.use_case]["sql"] + ")")  # chuỗi cố định trong code, không phải của người dùng
     return where, params
