@@ -51,6 +51,9 @@ class Settings:
     llm_timeout: float
     cors_origins: tuple
     debug: bool
+    toi_uu: bool = True            # các kỹ thuật giảm token (toi_uu.py)
+    usd_vnd: int = 26000           # tỷ giá giả định để đổi chi phí sang đồng
+    usage_log: Path | None = None  # file nhật ký token; None = không ghi
 
     # --- thông tin của nhà cung cấp đang được dùng (suy ra từ llm_mode) ---
     @property
@@ -91,4 +94,7 @@ def get_settings() -> Settings:
         llm_timeout=float(_int("LLM_TIMEOUT", 30)),
         cors_origins=origins,
         debug=_bool(os.getenv("DEBUG", "0")),
+        toi_uu=_bool(os.getenv("TOI_UU") or "1"),
+        usd_vnd=_int("USD_VND", 26000),
+        usage_log=BACKEND_DIR / "logs" / "usage.jsonl" if _bool(os.getenv("USAGE_LOG") or "1") else None,
     )

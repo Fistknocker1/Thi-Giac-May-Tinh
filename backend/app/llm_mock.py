@@ -7,6 +7,8 @@ from __future__ import annotations
 
 import re
 
+from . import rag
+
 OUT_OF_SCOPE_WORDS = ["cổ phiếu", "chứng khoán", "thời tiết", "bitcoin", "tỷ giá", "bóng đá", "xổ số", "nấu ăn"]
 LAPTOP_WORDS = ["laptop", "máy", "hãng", "ram", "ssd", "cpu", "gpu", "card", "màn hình", "inch", "pin",
                 "nặng", "nhẹ", "giá", "chromebook", "macbook", "ultrabook", "cấu hình", "thông số", "dòng"]
@@ -16,6 +18,7 @@ USE_CASE_WORDS = [
     ("do_hoa", ["đồ họa", "thiết kế", "photoshop", "render", "dựng video"]),
     ("van_phong", ["văn phòng", "word", "excel", "học online"]),
 ]
+KNOWLEDGE_PATTERNS = re.compile(r"là gì|khác (?:gì|nhau)|có đủ|có cần|bao nhiêu là đủ|có nên|nghĩa là")
 NUM = r"(\d+(?:[.,]\d+)?)"
 
 
@@ -56,6 +59,9 @@ def parse_intent(message: str, brands: list[str], con) -> dict:
         out["intent"] = "out_of_scope"
         return out
     found_brands = [b for b in brands if re.search(rf"(?<!\w){re.escape(b.lower())}(?!\w)", m)]
+    if KNOWLEDGE_PATTERNS.search(m) and not found_brands and "triệu" not in m and rag.search(message):
+        out["intent"] = "knowledge"
+        return out
     if not found_brands and not any(w in m for w in LAPTOP_WORDS):
         out["intent"] = "out_of_scope"
         return out

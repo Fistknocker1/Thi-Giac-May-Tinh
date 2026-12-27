@@ -5,7 +5,7 @@ import logging
 import re
 import time
 
-from . import llm
+from . import llm, rag, toi_uu, usage
 from .config import Settings, get_settings
 from .db import connect, get_meta, list_brands
 from .guard import check_message
@@ -22,6 +22,11 @@ MSG_OUT_OF_SCOPE = ("Mình là trợ lý tư vấn laptop nên chưa thể trả
                     "thông số, giá tham khảo, so sánh hoặc gợi ý laptop theo ngân sách và nhu cầu nhé.")
 MSG_CLARIFY = ("Bạn cho mình biết thêm ngân sách và nhu cầu sử dụng chính (học tập, lập trình, đồ họa, "
                "chơi game...) để mình gợi ý chính xác hơn nhé?")
+
+
+MSG_NO_KNOWLEDGE = ("Kho kiến thức của mình chưa có nội dung cho câu hỏi này nên mình không trả lời để tránh sai. "
+                    "Bạn có thể hỏi về RAM, CPU, card đồ họa, màn hình, ổ cứng, hoặc cho mình biết ngân sách và "
+                    "nhu cầu để mình tìm máy.")
 
 
 def fmt_ngay(d: str | None) -> str | None:
@@ -106,10 +111,56 @@ def render_plain(payload: dict) -> str:
     return "\n".join(lines)
 
 
+def answer_knowledge(message: str, settings: Settings, meta: dict) -> dict:
+    """Nhánh RAG trên tài liệu: tìm đoạn liên quan -> AI diễn đạt -> code ghi nguồn (AI không tự ghi nguồn)."""
+    hits = rag.search(message)
+    if not hits:
+        return _simple("no_result", MSG_NO_KNOWLEDGE, meta)
+    ok = True
+    if settings.llm_mode == "mock":
+        reply = hits[0].chunk.noi_dung
+    else:
+        try:
+            reply = llm.compose_knowledge(message, hits, settings)
+        except LLMError:
+            log.warning("Diễn đạt kiến thức bằng AI lỗi, dùng nguyên văn đoạn tài liệu")
+            reply, ok = hits[0].chunk.noi_dung, False
+    docs = [{"tai_lieu": h.chunk.tai_lieu, "muc": h.chunk.muc} for h in hits]
+    # mock và dự phòng chỉ dùng đoạn đầu; AI thì được đọc mọi đoạn trong docs
+    cited = docs if ok and settings.llm_mode != "mock" else docs[:1]
+    reply += "\nNguồn trong kho kiến thức: " + "; ".join(d["muc"] for d in cited)
+    return {**_simple("knowledge", reply, meta), "tai_lieu": cited, "_luu_duoc": ok}
+
+
 def handle_chat(message: str, history: list[dict], settings: Settings | None = None) -> dict:
+    """Vỏ ngoài: bộ nhớ đệm + đếm token. Phần xử lý câu hỏi nằm ở _handle."""
     settings = settings or get_settings()
-    t0 = time.perf_counter()
     message = clean_message(message, settings.max_message_chars)
+    token = usage.start()
+    try:
+        key = None
+        if settings.toi_uu and settings.llm_mode != "mock" and message and not check_message(message):
+            key = toi_uu.cache_key(message, history, settings)
+            hit = toi_uu.CACHE.get(key)
+            if hit is not None:
+                usage.count("tu_bo_nho_dem")
+                return {**hit, "su_dung": _su_dung(settings, tu_bo_nho_dem=True)}
+        out = _handle(message, history, settings)
+        # Chỉ lưu câu trả lời trọn vẹn: nếu AI vừa lỗi phải dùng câu dự phòng thì lần sau nên thử lại
+        if out.pop("_luu_duoc", False) and key is not None:
+            toi_uu.CACHE.put(key, out)
+        return {**out, "su_dung": _su_dung(settings)}
+    finally:
+        usage.finish(token)
+
+
+def _su_dung(settings: Settings, tu_bo_nho_dem: bool = False) -> dict:
+    u = usage.current()
+    return {**u, "chi_phi_vnd": usage.to_vnd(u["chi_phi_usd"], settings.usd_vnd), "tu_bo_nho_dem": tu_bo_nho_dem}
+
+
+def _handle(message: str, history: list[dict], settings: Settings) -> dict:
+    t0 = time.perf_counter()
     if not message:
         return _simple("invalid", MSG_EMPTY)
 
@@ -121,11 +172,17 @@ def handle_chat(message: str, history: list[dict], settings: Settings | None = N
     con = connect(settings.db_path)
     try:
         brands, meta = list_brands(con), get_meta(con)
-        raw = llm.parse_intent(message, history, brands, settings, con)
+        raw = toi_uu.parse_guided(message) if settings.toi_uu else None
+        if raw is not None:
+            usage.count("loi_tat")
+        else:
+            raw = llm.parse_intent(message, history, brands, settings, con)
         it = normalize_intent(raw, brands)
 
         if it.intent == "out_of_scope":
             return _simple("out_of_scope", MSG_OUT_OF_SCOPE, meta)
+        if it.intent == "knowledge":
+            return answer_knowledge(message, settings, meta)
         if it.intent == "clarify" or (it.intent == "search" and not has_constraints(it)):
             return _simple("clarify", it.clarify_question or MSG_CLARIFY, meta)
 
@@ -133,6 +190,7 @@ def handle_chat(message: str, history: list[dict], settings: Settings | None = N
     finally:
         con.close()
 
+    luu_duoc = True
     if not res.rows:
         reply = _no_result_message(it, res)
         kind = "no_result"
@@ -143,12 +201,12 @@ def handle_chat(message: str, history: list[dict], settings: Settings | None = N
             reply = render_plain(payload) if settings.llm_mode == "mock" else llm.compose_answer(message, payload, settings)
         except LLMError:
             log.warning("Diễn đạt bằng AI lỗi, dùng câu trả lời dựng sẵn")
-            reply = render_plain(payload)
+            reply, luu_duoc = render_plain(payload), False
 
     log.info("intent=%s filters=[%s] rows=%d total=%s %.0fms", kind, describe_filters(it),
              len(res.rows), res.total, (time.perf_counter() - t0) * 1000)
     out = {"reply": reply, "intent": kind, "results": res.rows, "tong_so_phu_hop": res.total,
-           "nguon": meta.get("nguon"), "ngay_thu_thap": meta.get("ngay_thu_thap")}
+           "nguon": meta.get("nguon"), "ngay_thu_thap": meta.get("ngay_thu_thap"), "_luu_duoc": luu_duoc}
     if settings.debug:
         out["debug_intent"] = vars(it)
     return out

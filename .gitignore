@@ -32,3 +32,6 @@ Thumbs.db
 desktop.ini
 .DS_Store
 *.log
+
+# Nhật ký token do server tự ghi
+backend/logs/

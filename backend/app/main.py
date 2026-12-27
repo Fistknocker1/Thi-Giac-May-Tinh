@@ -11,6 +11,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
+from . import usage
 from .config import get_settings
 from .db import connect, get_meta
 from .llm import LLMError
@@ -56,6 +57,8 @@ class ChatResponse(BaseModel):
     tong_so_phu_hop: int | None = None
     nguon: str | None = None
     ngay_thu_thap: str | None = None
+    tai_lieu: list[dict] = []          # nguồn trong kho kiến thức (chỉ có ở câu hỏi kiến thức)
+    su_dung: dict | None = None        # token và chi phí ước tính của câu hỏi này
 
 
 @app.get("/health")
@@ -85,7 +88,14 @@ def chat(req: ChatRequest):
     sessions.append(sid, "user", req.message)
     sessions.append(sid, "assistant", result["reply"])
     return ChatResponse(session_id=sid, **{k: result[k] for k in
-                        ("reply", "intent", "results", "tong_so_phu_hop", "nguon", "ngay_thu_thap")})
+                        ("reply", "intent", "results", "tong_so_phu_hop", "nguon", "ngay_thu_thap")},
+                        tai_lieu=result.get("tai_lieu", []), su_dung=result.get("su_dung"))
+
+
+@app.get("/usage")
+def usage_summary():
+    """Tổng token và chi phí ước tính từ lúc server khởi động (chỉ có số liệu, không có nội dung câu hỏi)."""
+    return usage.summary(settings)
 
 
 @app.get("/history/{session_id}")
@@ -94,7 +104,7 @@ def history(session_id: str):
 
 
 # --- Phục vụ giao diện (thư mục laptop-chatbot/frontend) ---
-# PHẢI đặt cuối file: các đường dẫn API ở trên (/chat, /health, /history, /docs) được ưu tiên,
+# PHẢI đặt cuối file: các đường dẫn API ở trên (/chat, /health, /usage, /history, /docs) được ưu tiên,
 # mọi đường dẫn còn lại (kể cả "/") rơi vào thư mục frontend.
 FRONTEND_DIR = Path(__file__).resolve().parent.parent.parent / "frontend"
 if FRONTEND_DIR.is_dir():

@@ -11,7 +11,7 @@ import re
 import sqlite3
 from dataclasses import dataclass, field
 
-INTENTS = {"search", "compare", "stats", "out_of_scope", "clarify"}
+INTENTS = {"search", "compare", "stats", "knowledge", "out_of_scope", "clarify"}   # knowledge: xem rag.py
 
 # Quy tắc gán nhãn "nhu cầu phù hợp" - dựa trên thông số để kiểm chứng được (theo proposal mục 7).
 # NHÓM NÊN TỰ ĐIỀU CHỈNH các ngưỡng này và giải thích được vì sao chọn.

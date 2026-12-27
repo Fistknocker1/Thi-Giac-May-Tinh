@@ -41,7 +41,7 @@ const SAMPLE_QUESTIONS = [
   "Laptop dưới 20 triệu, RAM từ 16GB trở lên có những mẫu nào?",
   "Laptop đồ họa từ 40 đến 60 triệu nên chọn máy nào?",
   "Hãng nào có nhiều mẫu dưới 15 triệu nhất?",
-  "Trong tầm giá dưới 25 triệu, laptop nào nhẹ nhất?",
+  "Màn hình OLED khác gì IPS?",
 ];
 
 // Biểu tượng (khung 24x24, nét mảnh). Mỗi chuỗi là dữ liệu đường vẽ của thẻ <path>.
@@ -155,6 +155,20 @@ function scopeText(data, shown) {              // dòng chú thích dưới bả
     : `Giá tham khảo${src ? `, nguồn ${src}` : ""} (chưa ghi ngày thu thập).`;
   return `${count} ${price}`;
 }
+function usageText(u) {                        // dòng nhỏ dưới câu trả lời: token và chi phí của lượt hỏi
+  if (!u) return null;
+  if (u.tu_bo_nho_dem) return "Lấy từ bộ nhớ đệm, không tốn token";
+  if (!u.luot_goi_ai) return null;             // chế độ thử nghiệm hoặc câu trả lời cố định: không gọi AI
+  const tokens = (u.token_vao + u.token_ra).toLocaleString("vi-VN");
+  const cost = u.chi_phi_vnd === null ? "" : `, ước tính ${u.chi_phi_vnd.toLocaleString("vi-VN", { maximumFractionDigits: 1 })}đ theo giá gói trả phí`;
+  return `${u.luot_goi_ai} lượt gọi AI, ${tokens} token${cost}`;
+}
+function keepUsage(u) {                        // chỉ giữ các con số (dữ liệu lưu trong trình duyệt có thể bị sửa)
+  if (!u || typeof u !== "object") return null;
+  const num = (v) => (Number.isFinite(v) ? v : 0);
+  return { luot_goi_ai: num(u.luot_goi_ai), token_vao: num(u.token_vao), token_ra: num(u.token_ra),
+    chi_phi_vnd: Number.isFinite(u.chi_phi_vnd) ? u.chi_phi_vnd : null, tu_bo_nho_dem: u.tu_bo_nho_dem === true };
+}
 function errorText(status, body) {             // chuyển lỗi API thành câu dễ hiểu
   if (body && typeof body.detail === "string") return body.detail;
   if (status === 422) return `Tin nhắn không hợp lệ. Hãy nhập từ 1 đến ${MAX_CHARS} ký tự.`;
@@ -185,6 +199,7 @@ function keepData(data) {                      // phần của câu trả lời 
     tong_so_phu_hop: data.tong_so_phu_hop ?? null,
     nguon: data.nguon ?? null,
     ngay_thu_thap: data.ngay_thu_thap ?? null,
+    su_dung: keepUsage(data.su_dung),
   };
 }
 
@@ -411,7 +426,9 @@ function init() {
   const userRow = (text) => h("div", { class: "msg user" }, h("div", { class: "bubble" }, h("p", { text })));
   const botRow = (...bodyKids) => h("div", { class: "msg bot" },
     h("div", { class: "avatar", "aria-hidden": "true" }, icon("laptop")), h("div", { class: "body" }, bodyKids));
-  const botAnswer = (reply, data) => botRow(h("div", { class: "reply" }, richText(reply)), data ? buildResult(data) : null);
+  const botAnswer = (reply, data) => botRow(h("div", { class: "reply" }, richText(reply)),
+    data ? buildResult(data) : null,
+    data && usageText(data.su_dung) ? h("p", { class: "usage", text: usageText(data.su_dung) }) : null);
 
   function showWelcome(on) { welcome.hidden = !on; app.classList.toggle("is-empty", on); }
   function setTitle() { chatTitle.textContent = current ? current.title : ""; document.title = current ? `${current.title} · Tư vấn laptop` : "Tư vấn laptop"; }
@@ -574,5 +591,5 @@ function init() {
 if (typeof document !== "undefined") init();
 if (typeof module !== "undefined") {
   module.exports = { formatDate, formatKg, hostOf, composeGuidedQuestion, titleFrom, splitInline, parseBlocks,
-    groupByRequest, sortRows, bestValue, scopeText, errorText, cleanConversations, keepData, NEEDS, BUDGETS, COLUMNS };
+    groupByRequest, sortRows, bestValue, scopeText, usageText, keepUsage, errorText, cleanConversations, keepData, NEEDS, BUDGETS, COLUMNS };
 }

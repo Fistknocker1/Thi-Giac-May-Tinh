@@ -215,6 +215,7 @@ button { font: inherit; color: inherit; }
 .grid.stats tbody tr:not(:first-child) .bar-fill { background: color-mix(in srgb, var(--ink) 28%, var(--surface)); }  /* chỉ hãng đứng đầu mang màu nhấn */
 
 .scope { display: flex; flex-wrap: wrap; gap: 4px 16px; margin-top: 8px; font-size: .8125rem; color: var(--muted); }
+.usage { margin: 0; font-size: .8125rem; color: var(--muted); font-variant-numeric: tabular-nums; }
 .legend { display: inline-flex; align-items: center; gap: 8px; }
 .swatch { width: 8px; height: 8px; border-radius: 2px; background: var(--best); }
 

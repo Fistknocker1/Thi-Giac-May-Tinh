@@ -11,6 +11,8 @@ import sqlite3
 import sys
 
 os.environ["LLM_MODE"] = "mock"
+os.environ["USAGE_LOG"] = "0"          # test không ghi vào nhật ký token thật
+os.environ["TOI_UU"] = "1"
 sys.stdout.reconfigure(encoding="utf-8")
 
 from app.config import get_settings          # noqa: E402
@@ -125,7 +127,8 @@ from app import llm                                   # noqa: E402
 from app.llm import INTENT_SCHEMA, LLMError           # noqa: E402
 from app import llm_mock                              # noqa: E402
 
-S_AI = dataclasses.replace(S, llm_mode="openai", openai_api_key="test")
+# tắt tối ưu: nhóm này hỏi lặp cùng một câu, bộ nhớ đệm sẽ che mất nhánh cần kiểm tra
+S_AI = dataclasses.replace(S, llm_mode="openai", openai_api_key="test", toi_uu=False)
 _orig_parse, _orig_compose = llm.parse_intent, llm.compose_answer
 
 check("schema AI: mọi trường đều bắt buộc (strict mode)", set(INTENT_SCHEMA["required"]) == set(INTENT_SCHEMA["properties"]))
@@ -312,6 +315,97 @@ check("toàn luồng Gemini: 2 lần gọi AI, kết quả thật từ CSDL", le
 check("lần gọi 2 không gửi response_format (chỉ văn bản)", "response_format" not in calls[1])
 llm._client = _orig_client
 llm._reset_learned()
+
+print("\n" + "=" * 70, "\nE. RAG TRÊN KHO KIẾN THỨC\n" + "=" * 70)
+from app import rag, toi_uu, usage                    # noqa: E402
+from app.search import INTENTS                        # noqa: E402
+from tools.danh_gia_rag import evaluate               # noqa: E402
+
+ev = evaluate()
+check("tìm đúng đoạn trong 3 đoạn đầu >= 90%", ev["hit3"] / ev["n"] >= 0.9, str(ev["sai"]))
+check("từ chối câu ngoài kho >= 80%", ev["tu_choi"] / ev["m"] >= 0.8, str(ev["lot"]))
+r = ask("Màn hình OLED khác gì IPS?")
+check("câu kiến thức (mock): có trả lời, có nguồn, không có bảng máy",
+      r["intent"] == "knowledge" and "Nguồn trong kho kiến thức" in r["reply"] and r["tai_lieu"] and not r["results"])
+
+S_RAG = dataclasses.replace(S_GEM, toi_uu=True)
+KN = json.dumps({**llm_mock._blank(), "intent": "knowledge"})
+
+
+class U:
+    def __init__(self, vao, ra, tong=None, cache=0):
+        self.prompt_tokens, self.completion_tokens, self.total_tokens = vao, ra, tong or vao + ra
+        self.prompt_tokens_details = type("D", (), {"cached_tokens": cache})()
+
+
+def resp_u(text, *u):
+    x = Resp(text); x.usage = U(*u); return x
+
+
+toi_uu.CACHE.clear()
+llm._client, calls = fake_client([Resp(KN), Resp("OLED TỪ AI")])
+r = handle_chat("OLED với IPS khác nhau sao?", [], S_RAG)
+sent = calls[1]["messages"][1]["content"]
+check("RAG: đoạn tìm được nằm trong prompt gửi AI", len(calls) == 2 and "tự phát sáng" in sent)
+check("RAG: nguồn do code ghi, khớp các đoạn đã gửi", r["reply"].startswith("OLED TỪ AI") and all(d["muc"] in sent for d in r["tai_lieu"]))
+llm._client, calls = fake_client([Resp(KN)])
+r = handle_chat("wifi 7 là gì", [], S_RAG)
+check("RAG: không tìm được tài liệu -> trả câu cố định, KHÔNG gọi AI lần 2", len(calls) == 1 and r["reply"].startswith("Kho kiến thức"))
+llm._reset_learned()
+llm._client, calls = fake_client([Resp(KN), Err(500, "boom")])
+r = handle_chat("eMMC là gì?", [], S_RAG)
+check("RAG: AI diễn đạt lỗi -> dùng nguyên văn tài liệu", "bo mạch" in r["reply"] and r["intent"] == "knowledge")
+
+print("\n" + "=" * 70, "\nF. TOKEN, CHI PHÍ, TỐI ƯU\n" + "=" * 70)
+check("tính tiền đúng: 1 triệu vào + 1 triệu ra", usage.cost_usd("gemini-3.1-flash-lite", 10**6, 0, 10**6) == 1.75)
+check("token đã cache tính giá rẻ", abs(usage.cost_usd("gemini-3.1-flash-lite", 10**6, 10**6, 0) - 0.025) < 1e-9)
+check("mô hình chưa có đơn giá -> không đoán chi phí", usage.cost_usd("mo-hinh-la", 100, 0, 100) is None)
+check("token suy nghĩ chỉ nằm trong total vẫn được tính", usage.read_usage(U(100, 20, 150)) == (100, 0, 50))
+
+SEARCH = json.dumps({**llm_mock._blank(), "intent": "search", "gia_max": 15_000_000})
+toi_uu.CACHE.clear(); usage.TOTALS.reset(); llm._reset_learned()
+llm._client, calls = fake_client([resp_u(SEARCH, 1000, 50), resp_u("TRẢ LỜI", 800, 100), Resp(SEARCH), Resp("TRẢ LỜI")])
+r1 = handle_chat("máy nào dưới 15 triệu", [], S_RAG)
+check("cộng đúng token của 2 lần gọi", r1["su_dung"]["token_vao"] == 1800 and r1["su_dung"]["token_ra"] == 150
+      and r1["su_dung"]["luot_goi_ai"] == 2, str(r1["su_dung"]))
+r2 = handle_chat("  Máy nào dưới 15 TRIỆU? ", [], S_RAG)
+check("hỏi lại -> lấy từ bộ nhớ đệm, 0 token, cùng kết quả", len(calls) == 2 and r2["su_dung"]["tu_bo_nho_dem"]
+      and r2["su_dung"]["token_vao"] == 0 and r2["results"] == r1["results"] and r2["reply"] == r1["reply"])
+handle_chat("máy nào dưới 15 triệu", [{"role": "user", "content": "chỉ xem Dell"}], S_RAG)
+check("khác lịch sử -> không dùng nhầm bộ nhớ đệm", len(calls) > 2)
+sm = usage.summary(S_RAG)
+check("/usage: đếm đúng số câu, số lần dùng bộ nhớ đệm, tách theo bước", sm["so_cau_hoi"] == 3
+      and sm["tra_loi_tu_bo_nho_dem"] == 1 and {"phan_tich", "dien_dat"} <= set(sm["theo_buoc"]))
+r2["results"].clear()
+check("sửa kết quả trả về không làm hỏng bộ nhớ đệm", handle_chat("máy nào dưới 15 triệu", [], S_RAG)["results"])
+
+toi_uu.CACHE.clear(); llm._reset_learned()
+llm._client, calls = fake_client([Resp(SEARCH), Err(500, "boom"), Resp(SEARCH), Resp("OK LẦN 2")])
+handle_chat("máy dưới 15 triệu", [], S_RAG)
+check("câu trả lời dự phòng khi AI lỗi KHÔNG bị lưu", handle_chat("máy dưới 15 triệu", [], S_RAG)["reply"] == "OK LẦN 2")
+
+import re                                             # noqa: E402
+from pathlib import Path                              # noqa: E402
+js = (Path(_config.PROJECT_DIR) / "frontend" / "app.js").read_text(encoding="utf-8")
+needs = re.findall(r'phrase: "([^"]+)", icon', js)
+budgets = [p for p in re.findall(r'phrase: "([^"]+)"', js) if p not in needs]
+cau = [f"{'Mình cần laptop ' + n if n else 'Mình cần mua laptop'}{', giá ' + b if b else ''}. Nên chọn máy nào?"
+       for n in needs + [None] for b in budgets + [None] if n or b]
+check(f"lối tắt đọc được cả {len(cau)} câu mà nút chọn nhanh ghép ra", len(needs) == 5 and len(budgets) == 7 and all(map(toi_uu.parse_guided, cau)))
+check("lối tắt hiểu đúng nhu cầu và giá", toi_uu.parse_guided(cau[3]) == {"intent": "search", "use_case": "lap_trinh",
+      "gia_min": 20_000_000, "gia_max": 30_000_000}, str(toi_uu.parse_guided(cau[3])))
+check("khách sửa câu -> không dùng lối tắt", toi_uu.parse_guided(cau[3] + " Không lấy HP nhé") is None
+      and toi_uu.parse_guided("Mình cần mua laptop. Nên chọn máy nào?") is None)
+llm._client, calls = fake_client([Resp("TRẢ LỜI")])
+r = handle_chat(cau[3], [], S_RAG)
+check("lối tắt: chỉ 1 lần gọi AI, kết quả vẫn đúng điều kiện", len(calls) == 1 and r["results"]
+      and all(20e6 <= x["gia_vnd"] <= 30e6 and x["ram_gb"] >= 16 for x in r["results"]))
+sent = json.loads(calls[0]["messages"][1]["content"].split("(JSON):\n")[1])
+check("gửi AI 5 máy, giao diện vẫn nhận đủ 6 máy", len(sent["ket_qua"]) == 5 and len(r["results"]) == 6 and sent["so_dong_hien_thi"] == 6)
+check("bản rút gọn vẫn có giá để AI nêu", all(x["gia_hien_thi"] and "id" not in x for x in sent["ket_qua"]))
+check("AI được phép chọn ý định knowledge", "knowledge" in INTENT_SCHEMA["properties"]["intent"]["enum"] and "knowledge" in INTENTS)
+llm._client = _orig_client
+llm._reset_learned(); toi_uu.CACHE.clear()
 
 print(f"\nKẾT QUẢ: {passed} đạt, {failed} lỗi")
 sys.exit(1 if failed else 0)
