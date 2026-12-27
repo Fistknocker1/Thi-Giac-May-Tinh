@@ -37,15 +37,6 @@ const BUDGETS = [
   { id: "b6", name: "40 – 60 triệu", phrase: "từ 40 đến 60 triệu" },
   { id: "b7", name: "Trên 60 triệu", phrase: "trên 60 triệu" },
 ];
-// Sáu thẻ ở màn hình chào: mỗi thẻ là một loại câu hỏi chatbot trả lời được. Bấm là gửi đúng câu `question`.
-const SAMPLES = [
-  { name: "Lọc theo giá", question: "Laptop dưới 20 triệu, RAM từ 16GB trở lên", icon: "tag", tone: "#f58ac0" },
-  { name: "Tìm theo card", question: "Có máy nào dùng card RTX 5060 không?", icon: "chip", tone: "#45d6bd" },
-  { name: "So sánh máy", question: "So sánh IdeaPad Slim 3 và Aspire 7 về CPU, RAM và giá", icon: "compare", tone: "#f7c14d" },
-  { name: "Xếp hạng", question: "Laptop nào nhẹ nhất dưới 30 triệu?", icon: "feather", tone: "#74b3fb" },
-  { name: "Thống kê hãng", question: "Hãng nào có nhiều mẫu dưới 15 triệu nhất?", icon: "bars", tone: "#ad95fb" },
-  { name: "Hỏi kiến thức", question: "Màn hình OLED khác gì IPS?", icon: "book", tone: "#fb9d62" },
-];
 
 // Biểu tượng (khung 24x24, nét mảnh). Mỗi chuỗi là dữ liệu đường vẽ của thẻ <path>.
 const ICONS = {
@@ -54,10 +45,6 @@ const ICONS = {
   palette: "M12 3a9 9 0 1 0 0 18c1.1 0 1.6-.8 1.3-1.6-.3-1 .3-1.9 1.4-1.9H17a4 4 0 0 0 4-4c0-5-4-10.5-9-10.5zM7.5 11h.01M10 7.5h.01M14.5 7.5h.01",
   book: "M4 5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2zM4 19a2 2 0 0 1 2-2h13",
   feather: "M20 4C9 4 5 11 5 17M5 17l-1 3M8 14c4 0 9-1 12-10",
-  tag: "M4 4h8l8 8-8 8-8-8zM8 8h.01",
-  chip: "M7 7h10v10H7zM10 4v3M14 4v3M10 17v3M14 17v3M4 10h3M4 14h3M17 10h3M17 14h3",
-  compare: "M4 5h6v14H4zM14 5h6v14h-6z",
-  bars: "M5 20v-6M12 20V5M19 20v-10",
   chat: "M5 5h14v10H9l-4 4z",
   trash: "M5 7h14M10 7V5h4v2M7 7l1 12h8l1-12",
   sort: "M8 10l4-4 4 4M8 14l4 4 4-4",
@@ -240,8 +227,7 @@ function svg(tag, attrs, ...kids) {
 }
 const icon = (name) => svg("svg", { class: "ic", viewBox: "0 0 24 24", "aria-hidden": "true" }, svg("path", { d: ICONS[name] || "" }));
 const face = () => svg("svg", { class: "face" }, svg("use", { href: "#face" }));        // mặt robot, vẽ sẵn trong index.html
-const wire = () => svg("svg", { class: "wire", viewBox: "0 0 52 40", "aria-hidden": "true" },   // dây nối thẻ với khung lớn
-  svg("path", { d: "M8 32h10q8 0 8-6t8-6h18" }), svg("circle", { cx: "4", cy: "32", r: "3" }));
+
 function inlineNodes(text) {
   return splitInline(text).map((p) => (p.bold ? h("strong", { text: p.text }) : p.text));
 }
@@ -576,13 +562,6 @@ function init() {
       b.addEventListener("click", () => { pick.budget = pick.budget?.id === bd.id ? null : bd; applyPicks(); });
       budgetBtns.set(bd.id, b);
       return b;
-    }));
-    $("samples").append(...SAMPLES.map((s) => {
-      const li = h("li", {}, wire(), h("button", { type: "button", class: "sample", onclick: () => send(s.question) },
-        h("span", { class: "tile" }, icon(s.icon)),
-        h("span", {}, h("span", { class: "sample-name", text: s.name }), h("span", { class: "sample-q", text: s.question }))));
-      li.style.setProperty("--tone", s.tone);
-      return li;
     }));
   }
 
