@@ -286,7 +286,7 @@ function buildStatsTable(rows) {
     h("caption", { class: "sr-only", text: "Số mẫu theo hãng" }),
     h("thead", {}, h("tr", {},
       h("th", { scope: "col", class: "key", text: "Hãng" }),
-      h("th", { scope: "col", class: "num", text: "Số mẫu" }),
+      h("th", { scope: "col", class: "num", text: coGia ? "Cấu hình" : "Số mẫu" }),
       coGia ? h("th", { scope: "col", class: "num", text: "Thấp nhất" }) : null,
       coGia ? h("th", { scope: "col", class: "num", text: "Trung bình" }) : null,
       h("th", { scope: "col", class: "barcol" }, h("span", { class: "sr-only", text: "Biểu đồ" })))),

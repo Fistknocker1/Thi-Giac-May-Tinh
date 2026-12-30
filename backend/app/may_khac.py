@@ -4,6 +4,7 @@ Việc nhớ do CODE làm, không trông vào AI. Mỗi câu trả lời mang th
   da_xem : tên các mẫu đã hiện cho khách (kể cả trong bảng)
   vua_xem: các mẫu ở câu trả lời gần nhất có máy, đúng thứ tự khách thấy
   danh_sach: danh sách gần nhất có từ 2 mẫu, để hiểu "máy thứ hai", "2 máy đầu"
+  ds_theo_loc: danh_sach có phải do lần tìm theo bo_loc sinh ra không
   bo_loc : điều kiện của lần tìm máy gần nhất, để "mẫu khác" vẫn đúng ngân sách và nhu cầu cũ
 """
 from __future__ import annotations
@@ -55,11 +56,13 @@ def trang_thai(history: list[dict]) -> dict:
 def cap_nhat(cu: dict, rows: list[dict], it=None) -> dict:
     """Ghi thêm các máy vừa hiện. Chỉ lần tìm theo điều kiện mới đổi bộ lọc; hỏi riêng một máy thì giữ bộ lọc cũ."""
     ten = [r["ten_model"] for r in rows if r.get("ten_model")]
-    bo_loc, rieng = cu["bo_loc"], list(dict.fromkeys(ten))
-    if ten and it is not None and it.intent == "search" and not it.model_keywords:
-        bo_loc = {k: getattr(it, k) for k in _BO_LOC}
+    bo_loc, rieng, theo_loc = cu["bo_loc"], list(dict.fromkeys(ten)), cu.get("ds_theo_loc", False)
+    if ten and it is not None and it.intent == "search" and not it.model_keywords and not it.trong_ds:
+        bo_loc, theo_loc = {k: getattr(it, k) for k in _BO_LOC}, True
+    elif len(rieng) > 1 and not (it is not None and it.trong_ds):
+        theo_loc = False
     return {"da_xem": list(dict.fromkeys([*cu["da_xem"], *ten]))[-TOI_DA:], "bo_loc": bo_loc,
-            "vua_xem": rieng or cu.get("vua_xem", []), "danh_sach": rieng if len(rieng) > 1 else cu.get("danh_sach", [])}
+            "vua_xem": rieng or cu.get("vua_xem", []), "danh_sach": rieng if len(rieng) > 1 else cu.get("danh_sach", []), "ds_theo_loc": theo_loc}
 
 
 _KHONG_UNG = re.compile(r"(?<!\w)(?:khác|nữa|thêm|ngoài|trừ|chê|(?:không|ko|hông|chưa)\s+(?:ưng|thích|ổn|hợp|muốn|vừa ý))(?!\w)", re.I)
@@ -86,3 +89,29 @@ def ap_dung(it, message: str, cu: dict, co_dieu_kien) -> bool:
     it.intent = "search"
     it.bo_qua = list(cu["da_xem"])
     return True
+
+
+_TRONG_DS = re.compile(r"(?<!\w)(?:(?:trong|của) )?(?:mấy|các|những|số|đống|3|ba|4|bốn|5|năm|6|sáu)(?: (?:máy|mẫu|con|cái|chiếc|laptop))? (?:đó|này|trên|ấy|kia|vừa rồi|ở trên)(?!\w)"
+                       r"|(?<!\w)trong (?:đó|danh sách(?: (?:đó|này|trên|ấy))?)(?!\w)", re.I)
+_SO = {"3": 3, "ba": 3, "4": 4, "bốn": 4, "5": 5, "năm": 5, "6": 6, "sáu": 6}
+_CHON = re.compile(r"(?<!\w)(?:nào|nhất|chọn|mua)(?!\w)", re.I)
+
+
+def trong_danh_sach(message: str, cu: dict) -> tuple[str, list[str]] | None:
+    """'mẫu nào nhẹ nhất trong mấy máy đó' -> ('trong mấy máy đó', các máy vừa giới thiệu). Không phải thì None."""
+    message, ds = unicodedata.normalize("NFC", message), cu.get("danh_sach") or []
+    m = _TRONG_DS.search(message)
+    if not m or len(ds) < 2 or not _CHON.search(message) or hoi_may_khac(message) or _KHONG_UNG.search(message):
+        return None
+    n = next((_SO[t] for t in m[0].lower().split() if t in _SO), len(ds))
+    return m[0].strip(), ds[:n]
+
+
+def chi_tim_trong(it, ds: list[str], cu: dict) -> None:
+    """Giữ điều kiện của lần tìm đã sinh ra danh sách, để vẫn hiện đúng bản khách đã thấy."""
+    it.intent, it.model_keywords, it.trong_ds, it.may_khac, it.tuong_tu = "search", [], ds, False, None
+    it.limit = len(ds)
+    if cu.get("ds_theo_loc") and cu["bo_loc"]:
+        for k, v in cu["bo_loc"].items():
+            if k not in ("sort_by", "sort_dir", "limit") and getattr(it, k) in (None, [], False):
+                setattr(it, k, list(v) if isinstance(v, list) else v)

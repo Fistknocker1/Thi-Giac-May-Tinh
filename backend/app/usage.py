@@ -66,7 +66,7 @@ class Totals:
     def reset(self) -> None:
         with _lock:
             self.cau_hoi = self.tu_bo_nho_dem = self.loi_tat = 0
-            self.tong, self.theo_buoc = empty(), {}
+            self.tong, self.theo_buoc, self.loi = empty(), {}, {}
 
 
 TOTALS = Totals()
@@ -89,6 +89,12 @@ def finish(token) -> None:
 def count(field: str) -> None:
     with _lock:
         setattr(TOTALS, field, getattr(TOTALS, field) + 1)
+
+
+def ghi_loi(step: str, ma) -> None:
+    """Đếm lần gọi AI thất bại theo mã lỗi (429 = hết lượt, 503 = quá tải, APITimeoutError = chờ quá lâu)."""
+    with _lock:
+        TOTALS.loi[f"{step}:{ma}"] = TOTALS.loi.get(f"{step}:{ma}", 0) + 1
 
 
 def record(settings, step: str, resp_usage) -> None:
@@ -123,13 +129,13 @@ def summary(settings) -> dict:
     with _lock:
         n, tong = TOTALS.cau_hoi, dict(TOTALS.tong)
         buoc = {k: dict(v) for k, v in TOTALS.theo_buoc.items()}
-        dem, tat = TOTALS.tu_bo_nho_dem, TOTALS.loi_tat
+        dem, tat, loi = TOTALS.tu_bo_nho_dem, TOTALS.loi_tat, dict(TOTALS.loi)
     tokens = tong["token_vao"] + tong["token_ra"]
     return {
         "mo_hinh": settings.llm_model, "toi_uu": settings.toi_uu,
         "so_cau_hoi": n, "tra_loi_tu_bo_nho_dem": dem, "dung_loi_tat": tat,
         "tong": {**tong, "chi_phi_vnd": to_vnd(tong["chi_phi_usd"], settings.usd_vnd)},
-        "theo_buoc": buoc,
+        "theo_buoc": buoc, "lan_goi_loi": loi,
         "trung_binh_token_moi_cau": round(tokens / n, 1) if n else 0,
         "ghi_chu": "Tính từ lúc server khởi động. Chi phí là ước tính theo giá gói trả phí; gói miễn phí không thu tiền.",
     }

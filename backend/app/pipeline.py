@@ -11,7 +11,7 @@ from .config import Settings, get_settings
 from .db import connect, get_dates, get_meta, list_brands
 from .guard import check_message
 from .llm import LLMError
-from .search import (NHU_CAU, SearchResult, bo_dieu_kien_tu_them, describe_filters, has_constraints,
+from .search import (NHU_CAU, SearchResult, bo_dieu_kien_tu_them, chenh_cac_ban, describe_filters, has_constraints,
                      mo_ta_nhu_cau, normalize_intent, run_intent)
 
 log = logging.getLogger("chatbot.pipeline")
@@ -38,6 +38,7 @@ MSG_GIO_PIN = "CSDL không có số giờ dùng pin thực tế, chỉ có dung 
 MSG_NOI_BAN = ("Hệ thống chỉ tư vấn, không bán hàng, nên không có thông tin trả góp, khuyến mãi, tồn kho hay giao hàng. "
                "Khách xem ở trang của nơi bán (link của máy nếu có)")
 _HOI_MUA_O_DAU = re.compile(r"(?<!\w)(?:mua|bán) (?:\S+ ){0,6}?ở (?:đâu|chỗ nào)|(?:chỗ|nơi|shop|cửa hàng) nào (?:có )?bán|đặt mua", re.I)
+_HOI_CHENH = re.compile(r"(?:giá|tiền).{0,60}(?:thay đổi|chênh|tăng|đắt hơn|thêm bao nhiêu)|(?:chênh|đắt hơn|thêm) .{0,30}(?:bao nhiêu|mấy)", re.I)
 _HOI_LINK = re.compile(r"(?<!\w)(?:link|website|web|url|đường dẫn|trang (?:sản phẩm|bán|mua))(?!\w)", re.I)
 
 
@@ -72,7 +73,7 @@ def _no_result_message(it, res: SearchResult) -> str:
     notes = " ".join(res.notes)
     if it.mo_rong and it.intent != "compare" and not it.model_keywords and (res.noi or res.goi_y):
         dau = f"Mình không tìm thấy laptop nào khớp với yêu cầu ({describe_filters(it)})."
-        ghi = [f"- {n.rstrip('.')}." for n in res.notes]
+        ghi = [f"- {xung_ho(n).rstrip('.')}." for n in res.notes]
         noi = [f"- Nếu {x}." for x in res.noi]
         return "\n".join([dau, *ghi, *noi, "Bạn muốn nới điều kiện nào thì nhắn mình nhé."])
     if it.model_keywords:
@@ -119,6 +120,10 @@ def build_payload(it, res: SearchResult, meta: dict, message: str = "") -> dict:
         out["tinh_san"] = res.tinh_san
     if res.cach_xep:
         out["cach_xep_hang"] = res.cach_xep
+    if it.khach_goi:
+        out["khach_goi"] = it.khach_goi
+    if it.mo_rong and it.use_case and it.intent == "search" and not it.trong_ds:
+        out["so_dong_gui"] = 3                    # gợi ý theo nhu cầu chỉ nói 3 máy; gửi thêm thì AI kể dài dòng và tốn token
     return out
 
 
@@ -176,7 +181,7 @@ def render_plain(payload: dict) -> str:
     lines = []
     if payload["loai"] == "thong_ke":
         lines.append("Số mẫu theo hãng (" + payload["bo_loc_da_ap_dung"] + "):")
-        lines += [f"- {r['hang']}: {r['so_mau']} mẫu" + (f", giá từ {r['gia_thap_nhat']}, trung bình khoảng {r['gia_trung_binh']}" if "gia_trung_binh" in r else "")
+        lines += [f"- {r['hang']}: {r['so_mau']} {'cấu hình' if 'gia_trung_binh' in r else 'mẫu'}" + (f", giá từ {r['gia_thap_nhat']}, trung bình khoảng {r['gia_trung_binh']}" if "gia_trung_binh" in r else "")
                   for r in payload["ket_qua"]]
         lines += [f"{n}." for n in payload.get("tinh_san", [])]
         return "\n".join(lines)
@@ -210,6 +215,15 @@ def render_plain(payload: dict) -> str:
         lines.append(f"Quy tắc chọn máy cho nhu cầu '{uc}': {mo_ta}.")
     lines.append(f"Lưu ý: đây là {payload['cau_nhac_gia']}.")
     return "\n".join(lines)
+
+
+def xung_ho(ghi_chu: str) -> str:
+    """Ghi chú viết cho AI đọc ("Khách hỏi..."). Khi đưa thẳng cho khách thì đổi thành "Bạn hỏi..."."""
+    return re.sub(r"(?<!\w)khách(?!\w)", "bạn", re.sub(r"(?<!\w)Khách(?!\w)", "Bạn", ghi_chu))
+
+
+def cau_dung_san(payload: dict, mo_rong: bool) -> str:
+    return render_plain({**payload, "ghi_chu": [xung_ho(n) for n in payload["ghi_chu"]]} if mo_rong else payload)
 
 
 def tim_kien_thuc(cau: str, settings: Settings) -> list:
@@ -332,6 +346,13 @@ def _handle(message: str, history: list[dict], settings: Settings) -> dict:
         bo_dieu_kien_tu_them(it, " ".join([h["content"] for h in history if h["role"] == "user"] + [message]), da_co["bo_loc"])
         may_khac.ap_dung(it, message, da_co, has_constraints)
 
+        nhom = may_khac.trong_danh_sach(message, da_co) if mo_rong and it.intent in ("search", "clarify") and not it.may_khac else None
+        if nhom and not any(k.lower() in message.lower() for k in it.model_keywords):
+            may_khac.chi_tim_trong(it, nhom[1], da_co)
+            it.khach_goi = f"'{nhom[0]}' là {len(nhom[1])} mẫu đã giới thiệu ở câu trước. Kết quả chỉ gồm các mẫu đó" + (", đã xếp sẵn, máy đứng đầu là máy cần tìm" if it.sort_by or it.use_case else "")
+        elif mo_rong and it.intent == "search" and not it.may_khac and (thu_may := doc_luat.may_thu_may(message, da_co)):
+            it.khach_goi, it.model_keywords = f"'{thu_may[0]}' là {thu_may[1]}", [thu_may[1]]     # code đếm, không để AI đếm
+
         if it.intent == "out_of_scope":
             return _simple("out_of_scope", MSG_OUT_OF_SCOPE, meta)
         if it.intent == "knowledge":
@@ -345,7 +366,11 @@ def _handle(message: str, history: list[dict], settings: Settings) -> dict:
             it.chi_tiet = chi_tiet.khach_hoi(message)
         t = time.perf_counter()
         res = run_intent(con, it)
+        if it.trong_ds and res.rows and (thieu := len(it.trong_ds) - len({r["ten_model"] for r in res.rows})) > 0:
+            res.notes.append(f"{thieu} mẫu trong danh sách không có ở đây vì chưa có dữ liệu cần xếp hoặc không đạt điều kiện khách vừa nêu")
         t_truy_xuat = time.perf_counter() - t
+        if mo_rong and it.intent == "search" and it.model_keywords and _HOI_CHENH.search(message):
+            res.tinh_san += chenh_cac_ban(res.rows)
         co_ma = [r for r in [*res.rows, res.goi_y] if r and "id" in r]
         ids = [r["id"] for r in co_ma]
         co_them = chi_tiet.ma_co_them(con, co_ma) if mo_rong else set()
@@ -366,13 +391,13 @@ def _handle(message: str, history: list[dict], settings: Settings) -> dict:
             if kem:
                 payload["kien_thuc"] = [{"muc": h.chunk.muc, "noi_dung": h.chunk.noi_dung} for h in kem]
         try:
-            reply = render_plain(payload) if settings.llm_mode == "mock" else llm.compose_answer(message, payload, settings)
+            reply = cau_dung_san(payload, mo_rong) if settings.llm_mode == "mock" else llm.compose_answer(message, payload, settings, thu_lai=phan_tich_ok)
         except LLMError:
             log.warning("Diễn đạt bằng AI lỗi, dùng câu trả lời dựng sẵn")
-            reply, luu_duoc = render_plain(payload), False
+            reply, luu_duoc = cau_dung_san(payload, mo_rong), False
         if mo_rong and settings.llm_mode != "mock" and (la := gia_la(reply, payload, message)):
             log.warning("Câu trả lời của AI có giá không nằm trong dữ liệu %s, dùng câu dựng sẵn", la)
-            reply, luu_duoc = render_plain(payload), False
+            reply, luu_duoc = cau_dung_san(payload, mo_rong), False
         nguon_id = (ghi_nguon_v7 if mo_rong else ghi_nguon)(co_ma, reply)
         nguon_id += [h.chunk.id for h in kem]
         if nguon_id:                                   # code ghi nguồn, AI không tự ghi

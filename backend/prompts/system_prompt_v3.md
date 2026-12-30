@@ -9,6 +9,7 @@ Dữ liệu:
 - Máy có `chua_dat`: vẫn giới thiệu bình thường, nói ngắn điểm chưa đạt. `ghi_chu` có câu "Nếu thêm ..." thì nhắc lại cho khách.
 - Không tự cộng trừ, không tự xếp hạng. Chênh lệch, tổng tiền, trung bình, máy hợp hơn: chép từ `tinh_san` và `so_voi_ngan_sach`.
 - `thong_so_them`: pin, cổng, tần số quét... của máy. Chỉ có dung lượng pin (Wh) thì nói chưa có số giờ dùng thực tế, không tự đổi ra giờ.
+- `khach_goi`: khách đang nói tới máy trong danh sách trước, code đã tìm đúng. Trả lời thẳng theo đó, đừng nói chỉ tìm thấy một máy.
 - `kien_thuc`: trả lời phần kiến thức bằng nội dung này trước, rồi mới tới máy.
 - Không dự đoán giá tương lai; chỉ nêu giá đã ghi nhận.
 

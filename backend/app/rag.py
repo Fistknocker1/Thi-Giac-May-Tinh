@@ -139,6 +139,18 @@ def get_index(doan: str | int = "muc", mo_rong: bool = True) -> Index:
     return Index(load_chunks(doan=doan, mo_rong=mo_rong))
 
 
+_CHU_CHUNG = re.compile(r"\b(?:uu (?:diem )?(?:va )?nhuoc diem|uu diem|nhuoc diem|dac diem|so voi|tac dung|cong dung|y nghia|the con|con|cu the|chi tiet|giai thich)\b")
+
+
+def _tim_cot_loi(kho: Index, question: str, k: int, nguong: bool) -> list[Hit]:
+    """'HDD là gì và có ưu nhược điểm gì?' -> bỏ 'ưu nhược điểm', chỉ còn 'hdd' để tìm.
+    Tìm rộng hơn nên điều kiện chặt hơn: từ khóa phải nằm ngay trong tiêu đề của đoạn đứng đầu."""
+    cau = _CHU_CHUNG.sub(" ", _fold(question))
+    hits = kho.search(cau, k, nguong)
+    return hits if hits and hits[0].coverage >= .6 and set(_words(cau)) & set(_words(hits[0].chunk.muc)) else []
+
+
 def search(question: str, k: int = TOP_K, doan: str | int = "muc", nguong: bool = True, mo_rong: bool = True) -> list[Hit]:
     """Không có đoạn nào đủ khớp thì trả về rỗng ở MỌI phiên bản: chặn câu ngoài kho là quy tắc an toàn, không phải tối ưu."""
-    return get_index(doan, mo_rong).search(question, k, nguong)
+    kho = get_index(doan, mo_rong)
+    return kho.search(question, k, nguong) or (_tim_cot_loi(kho, question, k, nguong) if mo_rong else [])

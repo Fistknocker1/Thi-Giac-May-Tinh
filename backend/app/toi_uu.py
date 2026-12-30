@@ -19,7 +19,7 @@ from .may_khac import trang_thai
 HISTORY_ASSISTANT_CHARS = 160      # cắt câu trả lời cũ khi gửi vài lượt gần nhất
 ROWS_FOR_AI = 5                    # system prompt chỉ cho liệt kê tối đa 5 máy; giao diện vẫn hiện đủ bảng
 _DROP_ROW = ("id", "gia_vnd")      # AI dùng gia_hien_thi
-_DROP_TOP = ("nguon", "tong_so_model", "hoi_dich_danh", "noi")
+_DROP_TOP = ("nguon", "tong_so_model", "hoi_dich_danh", "noi", "so_dong_gui")
 
 # Phải khớp NEEDS và composeGuidedQuestion trong frontend/app.js (có test kiểm tra)
 _NEEDS = {
@@ -46,7 +46,7 @@ def compact_payload(payload: dict) -> dict:
     """Bản rút gọn để gửi AI. Giữ nguyên giá trị null vì prompt quy ước null = 'chưa có dữ liệu'."""
     rows = payload["ket_qua"]
     # so sánh, thống kê, hỏi đích danh một model: cần đủ các dòng
-    sent = rows[:ROWS_FOR_AI] if payload["loai"] == "tim_kiem" and not payload.get("hoi_dich_danh") else rows
+    sent = rows[:payload.get("so_dong_gui", ROWS_FOR_AI)] if payload["loai"] == "tim_kiem" and not payload.get("hoi_dich_danh") else rows
     out = {k: v for k, v in payload.items() if k not in _DROP_TOP}
     out["ket_qua"] = [{k: v for k, v in r.items() if k not in _DROP_ROW} for r in sent]
     return out

@@ -42,13 +42,13 @@ v7 không phải một bước giảm token. Nó bật các khả năng mới b�
 
 | Nhóm | v7 làm thêm |
 |---|---|
-| Hiểu câu hỏi | Loại trừ hãng, giá trung bình, máy tương tự, mua nhiều máy, gõ sai tên máy, tần số quét, cổng, khe RAM, câu vừa hỏi kiến thức vừa tìm máy |
+| Hiểu câu hỏi | "Máy thứ hai", "trong mấy máy đó", loại trừ hãng, giá trung bình, máy tương tự, mua nhiều máy, gõ sai tên máy, tần số quét, cổng, khe RAM, câu vừa hỏi kiến thức vừa tìm máy |
 | Trả lời | Xếp máy theo nhu cầu và nói lý do, chỉ ra điều kiện cần nới khi không có máy, đính chính khi khách nói sai về một máy |
-| An toàn | Kiểm số tiền trong câu của AI, dự phòng khi AI lỗi, chào hỏi không gọi AI |
+| An toàn | Kiểm số tiền trong câu của AI, dự phòng khi AI lỗi, mỗi lần gọi AI chờ tối đa 9 giây, chào hỏi không gọi AI |
 | Kho kiến thức | 52 đoạn thay cho 37 đoạn |
 
-Token vào trung bình một câu trên 30 câu kiểm thử (ước lượng bằng số ký tự, AI giả lập, tắt bộ nhớ đệm): v0 3.955, v6 2.062, v7 2.810.
-Tức là v7 tốn hơn v6 khoảng 36% nhưng vẫn ít hơn v0 khoảng 29%. **Độ chính xác của v7 với Gemini thật chưa đo.**
+Token vào trung bình một câu trên 30 câu kiểm thử (ước lượng bằng số ký tự, AI giả lập, tắt bộ nhớ đệm): v0 3.957, v6 2.062, v7 2.823.
+Tức là v7 tốn hơn v6 khoảng 37% nhưng vẫn ít hơn v0 khoảng 29%. **Độ chính xác của v7 với Gemini thật chưa đo.**
 
 ## Chưa làm
 

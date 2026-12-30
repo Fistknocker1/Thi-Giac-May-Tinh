@@ -13,7 +13,7 @@ import unicodedata
 from . import llm_mock, rag
 from .guard import _fold
 from .llm_mock import _f, _find_model_in_db
-from .may_khac import hoi_may_khac
+from .may_khac import hoi_may_khac, trong_danh_sach
 from .search import FROM_JOIN, _model_clause, _tu_vung, extract_gpu
 
 SO = r"(\d+(?:[.,]\d+)?)"
@@ -126,6 +126,26 @@ _HAI_MAY = re.compile(r"(?:hai|2|ba|3) (?:máy|con|mẫu|cái|em) (?:này|đó|�
 _CON = r"(?:hdmi|lan|thunderbolt|usb-?c|type-?c|usb-?a)"
 
 
+_HOI_KT = re.compile(r"là gì|nghĩa là|khác (?:gì|nhau)|có (?:nên|cần|đủ)|đủ (?:dùng )?không|thế nào|ra sao|vì sao|tại sao|làm sao|bao nhiêu là|cách |thì sao|(?:nên|cần) .*(?:gì|nào|mấy)", re.I)
+_NHO_TIM = re.compile(r"(?<!\w)(?:gợi ý|tìm|tư vấn|giới thiệu|đề xuất|kiếm|cho xem)(?!\w)", re.I)
+_MAY_THU = re.compile(r"(?<!\w)(?:máy|con|mẫu|chiếc|cái) (?:thứ|số) (nhất|1|hai|2|ba|3|tư|bốn|4|năm|5|sáu|6)(?!\w)(?!\s*(?:mình|em|tôi|tớ|anh|chị|bạn)?\s*hỏi)", re.I)
+
+
+def may_thu_may(message: str, tt: dict) -> tuple[str, str] | None:
+    """'máy thứ hai nặng bao nhiêu' -> ('máy thứ hai', tên máy thứ hai trong danh sách gần nhất)."""
+    m, ds = _MAY_THU.search(unicodedata.normalize("NFC", message)), tt.get("danh_sach") or []
+    i = _SO_THU_TU[m[1].lower()] if m else 99
+    return (m[0].lower(), ds[i]) if i < len(ds) else None
+
+
+def _tach_hai_y(cau: str) -> tuple[str, str] | None:
+    """'RAM 8GB có đủ không, tiện gợi ý máy 16GB dưới 15 triệu' -> (phần hỏi kiến thức, phần nhờ tìm máy)."""
+    phan = [p.strip() for p in re.split(r"[,;.?!]\s+|(?<!\w)(?:nhân tiện|tiện thể|tiện|rồi|đồng thời)(?!\w)", cau) if p.strip()]
+    hoi = [p for p in phan if _HOI_KT.search(p) and not _NHO_TIM.search(p) and rag.search(p)]
+    tim = [p for p in phan if p not in hoi]
+    return (hoi[0], ", ".join(tim)) if len(hoi) == 1 and _NHO_TIM.search(" ".join(tim)) else None
+
+
 def _ten_vua_xem(tt: dict) -> list[str]:
     return list(dict.fromkeys(tt.get("vua_xem") or tt.get("da_xem", [])[-1:]))
 
@@ -134,10 +154,15 @@ def phan_tich(message: str, brands: list[str], con, tt: dict | None = None) -> d
     """Trả về JSON cùng dạng với AI. `tt` là trạng thái cuộc trò chuyện (may_khac.py) để hiểu 'máy đó', 'rẻ hơn nữa'."""
     tt = tt or {"da_xem": [], "bo_loc": None}
     cau = them_dau(message)
+    if hai_y := _tach_hai_y(cau):
+        out = phan_tich(hai_y[1], brands, con, tt)
+        if out["intent"] == "search":
+            return {**out, "cau_hoi_kien_thuc": hai_y[0]}
     out = llm_mock.parse_intent(cau, brands, con)
     if out["intent"] in ("search", "out_of_scope") and not (out["model_keywords"] and _co_that(con, out["model_keywords"][0])) and (dung := _ten_go_sai(cau, con)):
         out["intent"], out["model_keywords"] = "search", [dung]
     m = cau.lower()
+    out["model_keywords"] = [g[0] if (g := re.search(re.escape(k), cau, re.I)) else k for k in out["model_keywords"]]
     vua_xem = _ten_vua_xem(tt)
     co_ten = bool(out["model_keywords"]) and _co_that(con, out["model_keywords"][0])
     if out["intent"] == "recap":
@@ -152,7 +177,7 @@ def phan_tich(message: str, brands: list[str], con, tt: dict | None = None) -> d
     hai_ten = _cac_ten(cau, con)
     if len(hai_ten) >= 2 and out["intent"] in ("search", "compare"):
         return {**llm_mock._blank(), "intent": "compare", "model_keywords": hai_ten[:3],
-                "use_case": next((u for u, rx in NHU_CAU_CHU if re.search(rf"(?<!\w)(?:{rx})(?!\w)", re.sub("|".join(map(re.escape, hai_ten)), " ", m))), None)}
+                "use_case": next((u for u, rx in NHU_CAU_CHU if re.search(rf"(?<!\w)(?:{rx})(?!\w)", re.sub("|".join(re.escape(t.lower()) for t in hai_ten), " ", m))), None)}
     uc = next((u for u, rx in NHU_CAU_CHU if re.search(rf"(?<!\w)(?:{rx})(?!\w)", m_uc)), None)
     if uc and out["intent"] != "knowledge":
         out["use_case"] = uc
@@ -171,6 +196,9 @@ def phan_tich(message: str, brands: list[str], con, tt: dict | None = None) -> d
     loai = [b for b in brands if re.search(rf"(?:không|đừng|trừ|ngoài|ghét|chê|bỏ)(?:\s+(?:lấy|thích|muốn|mua|chọn|phải|ra|hãng|máy|của|dùng|hp|dell|asus|acer|msi|lenovo|với|và|hay|,))*\s+{re.escape(b.lower())}(?!\w)", m)]
     if loai:
         out["hang_loai_tru"], out["hang"] = loai, [b for b in out["hang"] if b not in loai]
+    if out["ram_min"] is None and not co_ten and (ram := re.search(
+            r"(?<!\w)(?:máy|laptop|lap|bản|loại)\s*(8|12|16|24|32|64)\s*(?:gb|g)(?!\w)", m)):        # "máy 16GB" là nói RAM
+        out["ram_min"] = int(ram[1])
     hz = re.search(r"(\d{2,3})\s*hz", m)
     out["tan_so_quet_min"] = int(hz[1]) if hz else None
     out["tam_nen"] = "OLED" if "oled" in m else "IPS" if re.search(r"(?<!\w)ips(?!\w)", m) else None
@@ -183,6 +211,9 @@ def phan_tich(message: str, brands: list[str], con, tt: dict | None = None) -> d
         out["sort_by"] = "dang_tien"
     if re.search(r"pin (?:trâu|lâu|tốt|khỏe|khoẻ|lớn|to|nhiều)", m):
         out["sort_by"], out["sort_dir"] = "pin", "desc"
+
+    if trong_danh_sach(cau, tt):                      # pipeline sẽ tự giới hạn vào danh sách đó
+        return {**out, "intent": "search", "model_keywords": [], "limit": None}
 
     # --- tương tự, thống kê
     tuong_tu = re.search(r"tương tự|giống (?:như )?|thay thế", m)
@@ -220,7 +251,7 @@ def phan_tich(message: str, brands: list[str], con, tt: dict | None = None) -> d
 
     # --- câu kiến thức mà bộ quy tắc cũ bỏ sót
     if out["intent"] in ("search", "out_of_scope") and not co_ten and not out["hang"] and out["gia_max"] is None and not _co_dieu_kien_so(out) \
-            and re.search(r"là gì|nghĩa là|khác (?:gì|nhau)|có (?:nên|cần|đủ)|thế nào|ra sao|vì sao|tại sao|làm sao|bao nhiêu là|cách |thì sao|(?:nên|cần) .*(?:gì|nào|mấy)", m) \
+            and _HOI_KT.search(m) \
             and rag.search(message):
         return {**llm_mock._blank(), "intent": "knowledge"}
     return out
@@ -239,7 +270,10 @@ def _ten_trong_cau(cau: str, con) -> str | None:
     """Tên máy dài nhất trong câu có thật trong CSDL."""
     tu = re.findall(r"[\w+\-.\"']+", cau.lower())
     ten = _find_model_in_db([t.strip(".") for t in tu], con)
-    return ten if ten and re.search(r"[a-z]", _fold(ten)) else None
+    if not ten or not re.search(r"[a-z]", _fold(ten)):
+        return None
+    goc = re.search(re.escape(ten), cau, re.I)        # giữ chữ hoa như khách gõ: "MacBook Neo 13", không phải "macbook neo 13"
+    return goc[0] if goc else ten
 
 
 def _cac_ten(cau: str, con) -> list[str]:

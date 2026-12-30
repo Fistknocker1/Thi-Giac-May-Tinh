@@ -139,7 +139,7 @@ check("AI báo 'clarify' -> hỏi lại khách", handle_chat("tư vấn giúp m�
 
 llm.parse_intent = lambda *a, **k: {**llm_mock._blank(), "intent": "search", "gia_max": 15_000_000, "ram_min": 16}
 seen = {}
-def fake_compose(message, payload, settings):
+def fake_compose(message, payload, settings, thu_lai=True):
     seen.update(payload)
     return "CÂU TRẢ LỜI TỪ AI"
 llm.compose_answer = fake_compose
@@ -401,7 +401,7 @@ r = handle_chat(cau[3], [], S_RAG)
 check("lối tắt: chỉ 1 lần gọi AI, kết quả vẫn đúng điều kiện", len(calls) == 1 and r["results"]
       and all(20e6 <= x["gia_vnd"] <= 30e6 and x["ram_gb"] >= 16 for x in r["results"]))
 sent = json.loads(calls[0]["messages"][1]["content"].split("(JSON):\n")[1])
-check("gửi AI 5 máy, giao diện vẫn nhận đủ 6 máy", len(sent["ket_qua"]) == 5 and len(r["results"]) == 6 and sent["so_dong_hien_thi"] == 6)
+check("gửi AI 3 máy (v7), giao diện vẫn nhận đủ 6 máy", len(sent["ket_qua"]) == 3 and len(r["results"]) == 6 and sent["so_dong_hien_thi"] == 6)
 check("bản rút gọn vẫn có giá để AI nêu", all(x["gia_hien_thi"] and "id" not in x for x in sent["ket_qua"]))
 check("AI được phép chọn ý định knowledge", "knowledge" in INTENT_SCHEMA["properties"]["intent"]["enum"] and "knowledge" in INTENTS)
 llm._client = _orig_client
@@ -842,6 +842,43 @@ check("hỏi mua ở đâu: gửi AI link và lời nhắc hệ thống không b
 r = noi(["SSD là gì?", "thế loại nào bền hơn?"], S_RAG, [J(intent="knowledge", cau_hoi_kien_thuc="SSD là gì?"), Resp("A"),
                                                           J(intent="knowledge", cau_hoi_kien_thuc="SSD hay HDD bền hơn?"), Resp("B")])
 check("câu kiến thức nối tiếp: tìm bằng câu viết lại đủ nghĩa", r[1]["tai_lieu"] and r[1]["tai_lieu"][0]["id"].startswith("KT05"), str(r[1]["tai_lieu"]))
+
+# --- lỗi thấy khi hỏi thử trên trang web với Gemini thật (30/12/2026)
+r = noi(["laptop lập trình dưới 20 triệu", "máy thứ hai nặng bao nhiêu?"], S_RAG, [Resp("DANH SÁCH"), J(model_keywords=["máy lạ"]), Resp("CÂU AI")])
+gui = noi.goi[-1]["messages"][1]["content"]
+hai = r[0]["results"][1]["ten_model"]
+check("'máy thứ hai': code tự đếm, báo cho AI biết đó đúng là máy khách hỏi", {x["ten_model"] for x in r[1]["results"]} == {hai} and f"'máy thứ hai' là {hai}" in gui, gui[:300])
+check("'máy đầu tiên em hỏi' không bị hiểu thành thứ tự trong danh sách", doc_luat.may_thu_may("máy thứ nhất em hỏi giá bao nhiêu", {"danh_sach": ["A", "B"]}) is None
+      and doc_luat.may_thu_may("máy thứ 5 giá sao", {"danh_sach": ["A", "B"]}) is None)
+r = noi(["SSD là gì?", "thế còn HDD thì sao?"], S_RAG, [J(intent="knowledge", cau_hoi_kien_thuc="SSD là gì?"), Resp("A"),
+                                                         J(intent="knowledge", cau_hoi_kien_thuc="HDD là gì và có ưu nhược điểm gì?"), Resp("B")])
+check("câu viết lại nhiều chữ chung chung vẫn tìm được tài liệu", r[1]["tai_lieu"] and r[1]["tai_lieu"][0]["id"] == "KT05-1", r[1]["reply"])
+check("tìm bằng phần cốt lõi không mở cửa cho câu ngoài kho", not any(rag.search(q) for q in ("đặc điểm của máy giặt là gì?", "ưu nhược điểm của tủ lạnh", "ưu điểm của iPhone")))
+r = ask("RAM 8GB có đủ dùng không, tiện gợi ý máy 16GB dưới 15 triệu luôn")
+check("AI lỗi, câu hai ý: vẫn trả lời kiến thức và tìm máy RAM 16GB", r["tai_lieu"] and r["tai_lieu"][0]["id"] == "KT01-2" and r["results"] and all(x["ram_gb"] >= 16 and x["gia_vnd"] <= 15e6 for x in r["results"]), r["reply"])
+r = ask("Giá MSI Thin A15 bản SSD 2TB thay đổi thế nào khi RAM tăng từ 16GB lên 32GB rồi 64GB?")
+check("giá các bản chênh nhau bao nhiêu: do code trừ", "RAM 32GB đắt hơn bản RAM 16GB 4.100.000đ" in r["reply"] and "RAM 64GB đắt hơn bản RAM 32GB 8.100.000đ" in r["reply"], r["reply"])
+it = normalize_intent({"intent": "search", "model_keywords": ["MSI Thin A15"], "unsupported": ["sự thay đổi giá", "giá tháng trước"]}, hang_db, True)
+check("'thay đổi giá' giữa các bản không bị báo thiếu, 'giá tháng trước' thì có", it.unsupported == ["giá tháng trước"], str(it.unsupported))
+r = ask("Mua MacBook Neo 13 ở đâu?")
+check("câu dựng sẵn xưng 'bạn', giữ chữ hoa trong tên máy", "Khách" not in r["reply"] and "MacBook Neo 13" in r["reply"].split("Đây là")[0], r["reply"])
+r = noi(["Mình không thích HP với Dell, laptop văn phòng 15 triệu có gì?", "mẫu nào nhẹ nhất trong mấy máy đó", "cho mình xem mẫu khác", "trong 3 máy này nên mua máy nào"])
+ds = [[x["ten_model"] for x in y["results"]] for y in r]
+kg = [x["can_nang_kg"] for x in r[1]["results"]]
+check("'nhẹ nhất trong mấy máy đó': chỉ tìm trong các máy vừa giới thiệu", set(ds[1]) == set(ds[0]) and kg == sorted(kg), str(ds[:2]))
+check("hỏi trong danh sách xong, 'mẫu khác' vẫn đúng điều kiện cũ", ds[2] and not set(ds[2]) & set(ds[0]) and all(x["gia_vnd"] <= 15e6 and x["hang"] not in ("HP", "Dell") for x in r[2]["results"]))
+check("'trong 3 máy này' là 3 máy đầu của danh sách mới nhất", set(ds[3]) == set(ds[2][:3]), str(ds[2:]))
+r = noi(["laptop lập trình dưới 20 triệu", "mẫu nào nhẹ nhất trong mấy máy đó"], S_RAG, [Resp("DANH SÁCH"), J(sort_by="can_nang", sort_dir="asc", limit=3), Resp("CÂU AI")])
+gui = [json.loads(g["messages"][1]["content"].split("(JSON):\n")[1]) for g in (noi.goi[0], noi.goi[2])]
+check("AI bỏ quên 'trong mấy máy đó': code vẫn giới hạn đúng danh sách", {x["ten_model"] for x in r[1]["results"]} == {x["ten_model"] for x in r[0]["results"]} and "khach_goi" in gui[1])
+check("gợi ý theo nhu cầu: gửi AI đúng 3 máy, giao diện vẫn đủ bảng", len(gui[0]["ket_qua"]) == 3 and len(r[0]["results"]) == 6 and "so_dong_gui" not in gui[0])
+usage.TOTALS.reset()
+cho_ = []
+llm._reset_learned(); toi_uu.CACHE.clear()
+llm._client, _ = fake_client([Err(503, "overloaded"), Err(429, "quota")], cho_)
+r = handle_chat("Laptop chơi game nào ổn áp dưới 25 triệu thế", [], S_RAG)
+check("AI lỗi cả hai bước: khách vẫn có câu trả lời, /usage đếm đúng mã lỗi", r["results"] and usage.summary(S_RAG)["lan_goi_loi"] == {"phan_tich:503": 1, "dien_dat:429": 1}, str(usage.summary(S_RAG)["lan_goi_loi"]))
+check("v7 chờ AI tối đa 9 giây mỗi lần, bước một lỗi thì bước hai không gọi lại", [a[0][1] for a in cho_] == [9.0, 9.0] and [a[0][3] for a in cho_] == [1, 0], str(cho_))
 llm._client = _orig_client
 llm._reset_learned(); toi_uu.CACHE.clear()
 

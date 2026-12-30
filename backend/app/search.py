@@ -217,6 +217,8 @@ class Intent:
     tong_ngan_sach: int | None = None
     cau_hoi_kien_thuc: str | None = None         # câu kiến thức viết lại cho đủ nghĩa, dùng để tìm trong kho tài liệu
     chi_tiet: list = field(default_factory=list) # nhóm thông số khách hỏi thêm; do code điền (chi_tiet.py)
+    trong_ds: list = field(default_factory=list)  # chỉ tìm trong các mẫu vừa giới thiệu; do code điền (may_khac.py)
+    khach_goi: str | None = None                 # "'máy thứ hai' là ..."; do code điền
     hoi_mua: bool = False                        # khách hỏi trả góp, tồn kho...; do code điền
     gia_tu_suy: bool | None = None               # khoảng giá do code đặt quanh máy gốc (tìm máy tương tự), không phải ngân sách của khách
 
@@ -310,7 +312,9 @@ def normalize_intent(raw: dict, brands: list[str], mo_rong: bool = False) -> Int
 
 # Mục AI bảo "CSDL chưa có" nhưng bảng laptop có thật
 _CO_TRONG_BANG = re.compile(r"ngày (?:ghi nhận|thu thập|cập nhật)|thời điểm|(?<!\w)link|đường dẫn|cân nặng|trọng lượng|màn hình|(?<!\w)ram(?!\w)|ssd|"
-                            r"ổ cứng|(?<!\w)cpu|chip|card|gpu|cảm ứng|hệ điều hành|^giá$|giá (?:hiện tại|bán|tham khảo|trung bình|thấp nhất|cao nhất)", re.I)
+                            r"ổ cứng|(?<!\w)cpu|chip|card|gpu|cảm ứng|hệ điều hành|^giá$|giá (?:hiện tại|bán|tham khảo|trung bình|thấp nhất|cao nhất)|"
+                            r"(?:thay đổi|biến động|chênh lệch|khác biệt|mức tăng)(?: về)? giá|giá (?:thay đổi|chênh lệch|tăng thêm)", re.I)
+_THEO_THOI_GIAN = re.compile(r"tương lai|năm sau|sắp tới|dự đoán|theo thời gian|lịch sử|trước đây|(?:tháng|năm|tuần) (?:trước|ngoái|qua)", re.I)
 _HOI_MUA = re.compile(r"trả góp|khuyến mãi|giảm giá|ưu đãi|quà tặng|tồn kho|còn hàng|hết hàng|giao hàng|ship|mua ở đâu|nơi (?:mua|bán)|"
                       r"chỗ (?:mua|bán)|địa điểm|cửa hàng|đặt hàng|thanh toán", re.I)
 
@@ -341,7 +345,7 @@ def _them_truong_moi(it: Intent, raw: dict, by_lower: dict) -> None:
         it.gia_max = it.tong_ngan_sach // it.so_luong_mua
     it.hoi_mua = any(_HOI_MUA.search(u) for u in it.unsupported)
     it.unsupported = [u for u in it.unsupported if not _HOI_MUA.search(u) and not chi_tiet.tra_loi_duoc(u)
-                      and (re.search(r"tương lai|năm sau|sắp tới|dự đoán", u, re.I) or not _CO_TRONG_BANG.search(u))]
+                      and (_THEO_THOI_GIAN.search(u) or not _CO_TRONG_BANG.search(u))]
     if it.intent != "compare" and it.model_keywords:   # hỏi đích danh một máy: các ô này là điều khách HỎI, không phải để lọc
         it.tan_so_quet_min = it.nang_cap_ram = it.den_ban_phim = it.tam_nen = it.man_net = None
         it.cong = []
@@ -407,7 +411,7 @@ def has_constraints(it: Intent) -> bool:
             it.gia_min, it.gia_max, it.ram_min, it.ssd_min_gb, it.inch_min, it.inch_max,
             it.can_nang_max, it.gpu_roi, it.cam_ung))
         or it.hang_loai_tru or it.man_net or it.tam_nen or it.tan_so_quet_min or it.nang_cap_ram or it.den_ban_phim or it.cong
-        or (it.mo_rong and it.sort_by)
+        or (it.mo_rong and it.sort_by) or it.trong_ds
     )
 
 
@@ -423,6 +427,8 @@ def fmt_gia(v) -> str | None:
 
 def describe_filters(it: Intent) -> str:
     p = []
+    if it.trong_ds:
+        p.append(f"trong {len(it.trong_ds)} mẫu vừa giới thiệu")
     if it.model_keywords:
         p.append("model: " + ", ".join(it.model_keywords))
     if it.hang:
@@ -630,6 +636,9 @@ def _tim(con, it: Intent, res: SearchResult) -> None:
     kws = it.model_keywords
     bac = _bac(it) if it.use_case else []            # hỏi đích danh một máy: chỉ dùng để nhắc điểm chưa đạt, không lọc
     base_where, base_params = _filter_clauses(it, nhu_cau=False)
+    if it.trong_ds:
+        base_where.append("l.ten_model IN (%s)" % ",".join("?" * len(it.trong_ds)))
+        base_params += it.trong_ds
     modes = [_kieu_khop(con, kws, it.mo_rong), "tokens"] if kws else [None]
 
     def dem(sql, params):
@@ -822,6 +831,19 @@ def _mua_nhieu(it: Intent, res: SearchResult) -> None:
         res.tinh_san.append(f"Tổng {fmt_gia(it.tong_ngan_sach)} chia cho {n} máy: mỗi máy tối đa {fmt_gia(it.gia_max)}")
     for r in res.rows:
         r[f"tien_mua_{n}_may"] = fmt_gia(n * r["gia_vnd"])
+
+
+def chenh_cac_ban(rows: list[dict]) -> list[str]:
+    """Một máy có nhiều bản: chênh lệch giá giữa hai bản liền nhau, do code trừ. ['RAM 32GB đắt hơn RAM 16GB 4.100.000đ', ...]"""
+    if not 2 <= len(rows) <= 6 or len({r["ten_model"] for r in rows}) != 1:
+        return []
+    cot = {"CPU": lambda r: r["cpu"], "card": lambda r: r["gpu"], "RAM": lambda r: f"RAM {r['ram_gb']}GB", "ổ cứng": lambda r: r["o_cung"] or ""}
+    khac = [f for f in cot.values() if len({f(r) for r in rows}) > 1]
+    ds = sorted(rows, key=lambda r: r["gia_vnd"])
+    nhan = [", ".join(filter(None, (f(r) for f in khac))) for r in ds]
+    if len(set(nhan)) != len(ds):
+        return []
+    return [f"Bản {b} đắt hơn bản {a} {fmt_gia(y['gia_vnd'] - x['gia_vnd'])}" for a, b, x, y in zip(nhan, nhan[1:], ds, ds[1:]) if y["gia_vnd"] > x["gia_vnd"]]
 
 
 def _tim_tuong_tu(con, it: Intent, res: SearchResult) -> None:
