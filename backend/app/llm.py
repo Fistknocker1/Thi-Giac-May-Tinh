@@ -20,7 +20,9 @@ from functools import lru_cache
 
 from . import toi_uu, usage
 from .config import BACKEND_DIR, Settings
-from .search import INTENTS, USE_CASE_RULES
+from .may_khac import trang_thai
+from .chi_tiet import CONG
+from .search import DANG_TIEN, INTENTS, NHU_CAU, SORT_MOI, USE_CASE_RULES
 
 log = logging.getLogger("chatbot.llm")
 PROMPT_DIR = BACKEND_DIR / "prompts"
@@ -65,6 +67,25 @@ INTENT_SCHEMA = {
     },
 }
 INTENT_SCHEMA["required"] = list(INTENT_SCHEMA["properties"])  # strict mode: mọi trường đều bắt buộc
+
+_P = INTENT_SCHEMA["properties"]
+INTENT_SCHEMA_V3 = {**INTENT_SCHEMA, "properties": {
+    **_P,
+    "use_case": {"type": ["string", "null"], "enum": sorted(NHU_CAU) + [None]},
+    "sort_by": {"type": ["string", "null"], "enum": [*SORT_MOI, DANG_TIEN, None]},
+    "hang_loai_tru": {"type": "array", "items": {"type": "string"}},
+    "man_net": {"type": ["string", "null"], "enum": ["2K", "4K", None]},
+    "tam_nen": {"type": ["string", "null"], "enum": ["OLED", "IPS", None]},
+    "tan_so_quet_min": _NULLABLE("integer"),
+    "nang_cap_ram": _NULLABLE("boolean"),
+    "den_ban_phim": _NULLABLE("boolean"),
+    "cong": {"type": "array", "items": {"type": "string", "enum": list(CONG)}},
+    "tuong_tu": {"type": ["string", "null"], "enum": ["ngang_gia", "re_hon", "manh_hon", None]},
+    "so_luong_mua": _NULLABLE("integer"),
+    "tong_ngan_sach": _NULLABLE("integer"),
+    "cau_hoi_kien_thuc": _NULLABLE("string"),
+}}
+INTENT_SCHEMA_V3["required"] = list(INTENT_SCHEMA_V3["properties"])
 
 
 @lru_cache(maxsize=4)
@@ -217,8 +238,11 @@ def _extract_json(text: str) -> dict:
 
 
 def parse_intent(message: str, history: list[dict], brands: list[str], settings: Settings, con) -> dict:
+    mo_rong = settings.ky_thuat.mo_rong
     if settings.llm_mode == "mock":
-        from . import llm_mock
+        from . import doc_luat, llm_mock
+        if mo_rong:
+            return doc_luat.phan_tich(message, brands, con, trang_thai(history))
         return llm_mock.parse_intent(message, brands, con)
 
     system = load_prompt(f"intent_prompt_{settings.ky_thuat.prompt}.md").replace("{{BRANDS}}", ", ".join(brands))
@@ -226,7 +250,8 @@ def parse_intent(message: str, history: list[dict], brands: list[str], settings:
     # phần cố định đứng đầu, phần thay đổi đứng cuối: nhà cung cấp cache được phần đầu
     msgs = [{"role": "system", "content": system}, *cu,
             {"role": "user", "content": f"GHI NHỚ CÁC LƯỢT TRƯỚC:\n{nho}\n\nTIN NHẮN MỚI: {message}" if nho else message}]
-    text = _call(settings, msgs, max_out=500, schema=INTENT_SCHEMA, schema_name="laptop_intent", step="phan_tich")
+    text = _call(settings, msgs, max_out=800 if mo_rong else 500, schema=INTENT_SCHEMA_V3 if mo_rong else INTENT_SCHEMA, schema_name="laptop_intent",
+                 step="phan_tich", retries=1 if mo_rong else 9)     # v7 có bộ quy tắc dự phòng nên không cần chờ lâu
     try:
         return _extract_json(text)
     except json.JSONDecodeError as exc:

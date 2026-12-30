@@ -59,6 +59,7 @@ class ChatResponse(BaseModel):
     ngay_thu_thap: str | None = None   # ngày cũ nhất trong các máy đang hiển thị
     ngay_moi_nhat: str | None = None   # khác ngày trên nếu bảng có máy thuộc nhiều đợt thu thập
     tai_lieu: list[dict] = []          # nguồn trong kho kiến thức (chỉ có ở câu hỏi kiến thức)
+    goi_y: list[str] = []              # câu hỏi tiếp theo để khách bấm (v7)
     su_dung: dict | None = None        # token và chi phí ước tính của câu hỏi này
 
 
@@ -93,7 +94,7 @@ def chat(req: ChatRequest):
     return ChatResponse(session_id=sid, **{k: result[k] for k in
                         ("reply", "intent", "results", "tong_so_phu_hop", "nguon", "ngay_thu_thap",
                          "ngay_moi_nhat")},
-                        tai_lieu=result.get("tai_lieu", []), su_dung=result.get("su_dung"))
+                        tai_lieu=result.get("tai_lieu", []), goi_y=result.get("goi_y", []), su_dung=result.get("su_dung"))
 
 
 @app.get("/usage")

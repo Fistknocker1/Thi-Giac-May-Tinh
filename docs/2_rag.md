@@ -8,7 +8,7 @@ AI không trả lời theo trí nhớ, nên giảm được việc bịa thông 
 ```
                           +-- hỏi về MÁY -------> SQL trên laptop.db (1.752 cấu hình) --+
 Câu hỏi -> phân loại -----|                                                            |--> AI diễn đạt -> trả lời
-                          +-- hỏi về KIẾN THỨC -> BM25 trên kho tài liệu (37 đoạn) ----+
+                          +-- hỏi về KIẾN THỨC -> BM25 trên kho tài liệu (52 đoạn) ----+
                                      không tìm thấy gì -> câu trả lời cố định, không gọi AI diễn đạt
 ```
 
@@ -32,7 +32,7 @@ Câu hỏi -> phân loại -----|                                               
 
 ## Vì sao dùng BM25, chưa dùng embedding?
 
-Kho chỉ có 37 đoạn. BM25 chạy ngay trên máy chủ, không tốn token, không cần key và giải thích được vì sao một đoạn được chọn.
+Kho chỉ có 52 đoạn (v0 đến v6 dùng 37 đoạn đầu, KT01 đến KT09). BM25 chạy ngay trên máy chủ, không tốn token, không cần key và giải thích được vì sao một đoạn được chọn.
 Điểm yếu là chỉ khớp theo mặt chữ: hỏi "machine learning" thì không tìm ra đoạn viết là "học máy".
 Embedding (tìm theo nghĩa) xử lý được trường hợp này, là hướng mở rộng khi kho lớn hơn.
 

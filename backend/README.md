@@ -72,9 +72,9 @@ Backend phục vụ luôn thư mục này, nên chỉ cần chạy một server 
 | GET | `/history/{session_id}` | Lịch sử hội thoại của phiên |
 | GET | `/usage` | Tổng token và chi phí ước tính từ lúc server khởi động |
 
-`/chat` trả về: `session_id`, `reply`, `intent` (search / compare / stats / knowledge / clarify / recap / out_of_scope /
+`/chat` trả về: `session_id`, `reply`, `intent` (search / compare / stats / knowledge / clarify / recap / xa_giao / out_of_scope /
 blocked / no_result), `results` (danh sách máy), `tong_so_phu_hop`, `nguon`, `ngay_thu_thap`,
-`tai_lieu` (nguồn trong kho kiến thức), `su_dung` (token và chi phí ước tính của câu hỏi).
+`tai_lieu` (nguồn trong kho kiến thức), `su_dung` (token và chi phí ước tính của câu hỏi), `goi_y` (câu hỏi tiếp theo để khách bấm).
 Lỗi: 422 (tin nhắn rỗng/quá dài), 503 (AI không phản hồi), 500 (lỗi máy chủ, không lộ chi tiết).
 
 ## Cấu trúc
@@ -92,14 +92,19 @@ Lỗi: 422 (tin nhắn rỗng/quá dài), 503 (AI không phản hồi), 500 (l�
 | `app/usage.py` | Đếm token, tính chi phí, ghi nhật ký |
 | `app/may_khac.py` | Nhớ các máy đã giới thiệu để không đưa lại khi khách xin mẫu khác |
 | `app/toi_uu.py` | Các kỹ thuật giảm token |
-| `app/phien_ban.py` | Cấu hình các phiên bản v0 đến v6 |
+| `app/phien_ban.py` | Cấu hình các phiên bản v0 đến v7 (v7 là mặc định) |
+| `app/doc_luat.py` | Đọc câu hỏi bằng quy tắc: câu đơn giản khỏi gọi AI, và dự phòng khi AI lỗi |
+| `app/cham_diem.py` | Xếp hạng máy theo nhu cầu, kèm lý do lấy từ thông số thật |
+| `app/chi_tiet.py` | Thông số thêm: cổng, pin, tần số quét, khe RAM, bảo hành... |
+| `app/goi_y.py` | Soạn 2-3 câu hỏi gợi ý dưới mỗi câu trả lời |
+| `app/xa_giao.py` | Chào hỏi, cảm ơn, "bạn làm được gì": trả lời ngay, không gọi AI |
 | `tools/chay_danh_gia.py`, `tools/cham_diem.py`, `tools/tong_hop.py` | Chạy 30 câu, chấm điểm, vẽ biểu đồ (xem `danh_gia/README.md`) |
 | `tools/thong_ke_du_lieu.py` | Xuất `02_Data/clean/` và bảng thống kê dữ liệu |
 | `tools/do_token.py` | Đo token trước và sau tối ưu |
 | `tools/danh_gia_rag.py` | Đo chất lượng tìm kiếm của RAG |
 | `app/db.py` | Kết nối CSDL chỉ-đọc |
 | `app/sessions.py` | Lịch sử hội thoại trong bộ nhớ |
-| `prompts/` | Prompt có version: `*_v1.md` là bản dài (chỉ v0 dùng), `*_v2.md` là bản rút gọn, `recap_prompt_v1.md` để tóm tắt |
+| `prompts/` | Prompt có version: `*_v1.md` là bản dài (chỉ v0 dùng), `*_v2.md` là bản rút gọn (v1-v6), `*_v3.md` thêm các khả năng mới (v7), `recap_prompt_v1.md` để tóm tắt |
 
 ## Quyết định thiết kế (để giải thích khi vấn đáp)
 
@@ -112,4 +117,8 @@ Lỗi: 422 (tin nhắn rỗng/quá dài), 503 (AI không phản hồi), 500 (l�
   Quy tắc chỉ là mức nên có, không cãi lời khách: khách nói rõ RAM 8GB thì dùng 8GB; ít hơn 3 mẫu đủ mức thì lấy thêm máy
   gần đạt, ghi rõ điểm chưa đạt và cần thêm bao nhiêu tiền để có máy đủ mức.
   Nhóm cần tự chỉnh ngưỡng và giải thích được lý do.
+- **Xếp hạng máy (v7):** mỗi nhu cầu có bộ trọng số riêng cho CPU, card, RAM, SSD, màn hình, cân nặng (`TRONG_SO` trong `cham_diem.py`).
+  Bậc CPU và card suy từ tên dòng, không phải điểm đo hiệu năng. Nhóm cần tự chỉnh trọng số và giải thích được.
+- **Kiểm giá trước khi trả lời (v7):** câu của AI có số tiền không nằm trong dữ liệu thì bỏ, dùng câu do code dựng.
+- **AI lỗi ở bước phân tích (v7):** bộ quy tắc đọc câu hỏi thay. Quy tắc cũng không hiểu thì mới báo lỗi 503.
 - **Chưa làm:** giới hạn tần suất (rate limiting). Token, chi phí, RAG và tối ưu: xem thư mục `docs/`.

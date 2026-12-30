@@ -2,6 +2,8 @@
 
 Việc nhớ do CODE làm, không trông vào AI. Mỗi câu trả lời mang theo một `trang_thai`:
   da_xem : tên các mẫu đã hiện cho khách (kể cả trong bảng)
+  vua_xem: các mẫu ở câu trả lời gần nhất có máy, đúng thứ tự khách thấy
+  danh_sach: danh sách gần nhất có từ 2 mẫu, để hiểu "máy thứ hai", "2 máy đầu"
   bo_loc : điều kiện của lần tìm máy gần nhất, để "mẫu khác" vẫn đúng ngân sách và nhu cầu cũ
 """
 from __future__ import annotations
@@ -11,7 +13,8 @@ import unicodedata
 
 TOI_DA = 300                       # số mẫu nhớ tối đa trong một cuộc trò chuyện
 _BO_LOC = ("hang", "gia_min", "gia_max", "ram_min", "ssd_min_gb", "inch_min", "inch_max", "can_nang_max", "gpu_roi",
-           "cam_ung", "he_dieu_hanh", "cpu_keyword", "gpu_keyword", "use_case", "sort_by", "sort_dir", "limit")
+           "cam_ung", "he_dieu_hanh", "cpu_keyword", "gpu_keyword", "use_case", "sort_by", "sort_dir", "limit",
+           "hang_loai_tru", "man_net", "tam_nen", "tan_so_quet_min", "nang_cap_ram", "den_ban_phim", "cong", "gia_tu_suy")
 
 _MAY = r"(?:máy|mẫu|con|chiếc|cái|laptop|lap|model|dòng|loại|lựa chọn|phương án|sản phẩm)"
 _NOI = r"(?:\s+(?:máy|mẫu|laptop|model|nào))*"
@@ -46,16 +49,17 @@ def chi_xin_may_khac(message: str) -> bool:
 
 def trang_thai(history: list[dict]) -> dict:
     """Trạng thái mới nhất. Mỗi lượt đều chép tiếp trạng thái cũ nên không mất khi lịch sử bị cắt ngắn."""
-    return next((h["trang_thai"] for h in reversed(history) if h.get("trang_thai")), {"da_xem": [], "bo_loc": None})
+    return next((h["trang_thai"] for h in reversed(history) if h.get("trang_thai")), {"da_xem": [], "bo_loc": None, "vua_xem": [], "danh_sach": []})
 
 
 def cap_nhat(cu: dict, rows: list[dict], it=None) -> dict:
     """Ghi thêm các máy vừa hiện. Chỉ lần tìm theo điều kiện mới đổi bộ lọc; hỏi riêng một máy thì giữ bộ lọc cũ."""
     ten = [r["ten_model"] for r in rows if r.get("ten_model")]
-    bo_loc = cu["bo_loc"]
+    bo_loc, rieng = cu["bo_loc"], list(dict.fromkeys(ten))
     if ten and it is not None and it.intent == "search" and not it.model_keywords:
         bo_loc = {k: getattr(it, k) for k in _BO_LOC}
-    return {"da_xem": list(dict.fromkeys([*cu["da_xem"], *ten]))[-TOI_DA:], "bo_loc": bo_loc}
+    return {"da_xem": list(dict.fromkeys([*cu["da_xem"], *ten]))[-TOI_DA:], "bo_loc": bo_loc,
+            "vua_xem": rieng or cu.get("vua_xem", []), "danh_sach": rieng if len(rieng) > 1 else cu.get("danh_sach", [])}
 
 
 _KHONG_UNG = re.compile(r"(?<!\w)(?:khác|nữa|thêm|ngoài|trừ|chê|(?:không|ko|hông|chưa)\s+(?:ưng|thích|ổn|hợp|muốn|vừa ý))(?!\w)", re.I)

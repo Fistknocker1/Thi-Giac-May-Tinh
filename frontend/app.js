@@ -200,6 +200,7 @@ function keepData(data) {                      // phần của câu trả lời 
     ngay_thu_thap: data.ngay_thu_thap ?? null,
     ngay_moi_nhat: data.ngay_moi_nhat ?? null,
     su_dung: keepUsage(data.su_dung),
+    goi_y: Array.isArray(data.goi_y) ? data.goi_y.filter((q) => typeof q === "string" && q && q.length <= 160).slice(0, 3) : [],
   };
 }
 
@@ -280,11 +281,14 @@ function buildLaptopTable(data, rows, sort, onSort) {
 }
 function buildStatsTable(rows) {
   const max = Math.max(...rows.map((r) => r.so_mau), 1);
+  const coGia = rows.some((r) => r.gia_trung_binh);           // câu trả lời cũ lưu trong trình duyệt không có cột giá
   return h("table", { class: "grid stats" },
     h("caption", { class: "sr-only", text: "Số mẫu theo hãng" }),
     h("thead", {}, h("tr", {},
       h("th", { scope: "col", class: "key", text: "Hãng" }),
       h("th", { scope: "col", class: "num", text: "Số mẫu" }),
+      coGia ? h("th", { scope: "col", class: "num", text: "Thấp nhất" }) : null,
+      coGia ? h("th", { scope: "col", class: "num", text: "Trung bình" }) : null,
       h("th", { scope: "col", class: "barcol" }, h("span", { class: "sr-only", text: "Biểu đồ" })))),
     h("tbody", {}, rows.map((r) => {
       const fill = h("span", { class: "bar-fill" });
@@ -292,6 +296,8 @@ function buildStatsTable(rows) {
       return h("tr", {},
         h("th", { scope: "row", class: "key" }, h("span", { class: "model", text: r.hang })),
         h("td", { class: "num", text: String(r.so_mau) }),
+        coGia ? h("td", { class: "num", text: r.gia_thap_nhat || "" }) : null,
+        coGia ? h("td", { class: "num", text: r.gia_trung_binh || "" }) : null,
         h("td", { class: "barcol", "aria-hidden": "true" }, h("span", { class: "bar" }, fill)));
     })));
 }
@@ -438,6 +444,15 @@ function init() {
     data ? buildResult(data) : null,
     data && usageText(data.su_dung) ? h("p", { class: "usage", text: usageText(data.su_dung) }) : null);
 
+  // Câu hỏi gợi ý: chỉ hiện dưới câu trả lời mới nhất, bấm là gửi luôn
+  function showSuggestions(list) {
+    log.querySelector(".next")?.remove();
+    const body = log.lastElementChild?.querySelector(".body");
+    if (!body || !list?.length) return;
+    body.append(h("div", { class: "next", role: "group", "aria-label": "Câu hỏi gợi ý" },
+      list.map((q) => h("button", { type: "button", class: "chip", text: q, onclick: () => send(q) }))));
+  }
+
   // Chưa hỏi gì: ô nhập nằm giữa trang, dưới robot. Đã hỏi (hoặc trên điện thoại): ô nhập ở cuối trang.
   function placeComposer() {
     const home = !welcome.hidden && !narrow.matches ? composerSlot : composerWrap;
@@ -476,6 +491,7 @@ function init() {
     if (!c) return;
     current = c; showWelcome(false); setTitle();
     log.replaceChildren(...c.messages.map((m) => (m.role === "user" ? userRow(m.text) : botAnswer(m.reply, m.data))));
+    showSuggestions(c.messages.at(-1)?.data?.goi_y);
     renderHistory();
     stage.scrollTop = stage.scrollHeight;
     if (narrow.matches) setSide(false);
@@ -513,6 +529,7 @@ function init() {
       if (current === conv) {
         const row = botAnswer(String(data.reply || ""), kept);
         log.append(row);
+        showSuggestions(kept.goi_y);
         row.scrollIntoView({ block: "start", behavior: reduceMotion ? "auto" : "smooth" });
       }
     } catch (e) {
@@ -530,6 +547,7 @@ function init() {
     setBusy(true); showWelcome(false);
     conv.messages.push({ role: "user", text });
     touch(conv);
+    showSuggestions([]);
     log.append(userRow(text)); scrollToBottom();
     input.value = ""; autoText = ""; resetPicks(); autosize(); updateCounter();
     await requestReply(conv, text);

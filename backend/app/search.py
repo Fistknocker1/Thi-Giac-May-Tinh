@@ -11,6 +11,8 @@ import re
 import sqlite3
 from dataclasses import dataclass, field, replace
 
+from . import cham_diem, chi_tiet
+
 INTENTS = {"search", "compare", "stats", "knowledge", "out_of_scope", "clarify", "recap"}   # knowledge: xem rag.py; recap: tóm tắt cuộc trò chuyện
 
 # ------------------------------------------------------------------ QUY TẮC NHU CẦU
@@ -60,6 +62,15 @@ USE_CASE_RULES = {
     "van_phong": {"ten": "học tập, văn phòng", "bac": [[_ram(8), _ssd(256)], [_ram(8)], [_ram(4)]]},
     "mong_nhe": {"ten": "mỏng nhẹ, mang đi nhiều", "bac": [[_nang(1.5), _ram(8)], [_nang(1.8), _ram(8)], [_nang(1.5)]]},
 }
+# Nhu cầu thêm từ v7. Để riêng để v0-v6 vẫn chạy y như lúc đo.
+_NVIDIA = DieuKien("card", "có card rời NVIDIA", "(l.gpu_roi = 1 AND l.gpu LIKE '%NVIDIA%')", "không có card rời NVIDIA")
+USE_CASE_MOI = {
+    "ky_thuat_3d": {"ten": "kiến trúc, cơ khí, dựng 3D", "bac": [[_CARD, _ram(16), _ssd(512)], [_CARD, _ram(16)], [_CARD, _ram(8)],
+                                                                 [_CPU_KHA, _ram(16), _WINDOWS], [_CPU_KHA, _ram(8), _WINDOWS]]},
+    "ai_du_lieu": {"ten": "học máy, phân tích dữ liệu", "bac": [[_NVIDIA, _ram(16), _ssd(512)], [_NVIDIA, _ram(16)], [_NVIDIA, _ram(8)],
+                                                                [_CPU_KHA, _ram(16), _WINDOWS], [_CPU_KHA, _ram(8), _WINDOWS]]},
+}
+NHU_CAU = {**USE_CASE_RULES, **USE_CASE_MOI}
 MAY_TOI_THIEU = 3      # có ít hơn số mẫu này đủ mức thì lấy thêm máy gần đạt
 
 
@@ -68,7 +79,7 @@ def _bac(it: "Intent") -> list[list[DieuKien]]:
     khach_neu = {t for t, co in {
         "ram": it.ram_min is not None, "ssd": it.ssd_min_gb is not None, "can_nang": it.can_nang_max is not None,
         "card": it.gpu_roi is not None or it.gpu_keyword, "cpu": it.cpu_keyword, "he_dieu_hanh": it.he_dieu_hanh}.items() if co}
-    return [[d for d in bac if d.truong not in khach_neu] for bac in USE_CASE_RULES[it.use_case]["bac"]]
+    return [[d for d in bac if d.truong not in khach_neu] for bac in NHU_CAU[it.use_case]["bac"]]
 
 
 def _bac_sql(bac: list[DieuKien]) -> str:
@@ -87,7 +98,7 @@ def bo_dieu_kien_tu_them(it: "Intent", loi_khach: str, bo_loc_cu: dict | None = 
         return
     cu = bo_loc_cu or {}
     moi = lambda k: getattr(it, k) != cu.get(k)
-    s, muc = loi_khach.lower(), {d.sql for bac in USE_CASE_RULES[it.use_case]["bac"] for d in bac}
+    s, muc = loi_khach.lower(), {d.sql for bac in NHU_CAU[it.use_case]["bac"] for d in bac}
     co_so = lambda x: re.search(rf"(?<![\d.,]){re.escape(x)}(?!\d)", s) or re.search(rf"(?<![\d.,]){re.escape(x.replace('.', ','))}(?!\d)", s)
     if it.gpu_roi and moi("gpu_roi") and not re.search(r"card|vga|gpu|rời|\broi\b|rtx|gtx|nvidia", s):
         it.gpu_roi = None
@@ -100,6 +111,10 @@ def bo_dieu_kien_tu_them(it: "Intent", loi_khach: str, bo_loc_cu: dict | None = 
 
 
 SORT_COLUMNS = {"gia": "l.gia_vnd", "can_nang": "l.can_nang_kg", "ram": "l.ram_gb"}
+SORT_MOI = {**SORT_COLUMNS, "ssd": "l.ssd_gb", "man_hinh": "l.man_hinh_inch",          # thêm từ v7
+            "pin": f"(SELECT pin_wh FROM {chi_tiet.BANG} WHERE laptop_id = l.id)",
+            "tan_so_quet": f"(SELECT tan_so_quet_hz FROM {chi_tiet.BANG} WHERE laptop_id = l.id)"}
+DANG_TIEN = "dang_tien"                        # không phải một cột: xếp bằng cham_diem.py
 OS_MAP = {"windows": "Windows", "macos": "macOS", "mac": "macOS", "chrome os": "Chrome OS", "chromeos": "Chrome OS"}
 FUZZY_STOP_TOKENS = {"laptop", "máy", "may", "tính", "chiếc", "dòng", "the", "series"}
 
@@ -188,6 +203,22 @@ class Intent:
     noi_long: bool = False                       # quá ít máy đủ mức cho nhu cầu nên đã lấy thêm máy gần đạt (code đặt)
     may_khac: bool = False                       # khách muốn máy khác với các máy đã giới thiệu
     bo_qua: list = field(default_factory=list)   # tên mẫu đã giới thiệu; do code điền (may_khac.py), không lấy từ AI
+    # --- từ v7 ---
+    mo_rong: bool = False                        # bật các khả năng mới; v0-v6 luôn False
+    hang_loai_tru: list = field(default_factory=list)
+    man_net: str | None = None                   # "2K" | "4K"
+    tam_nen: str | None = None                   # "OLED" | "IPS"
+    tan_so_quet_min: int | None = None
+    nang_cap_ram: bool | None = None
+    den_ban_phim: bool | None = None
+    cong: list = field(default_factory=list)
+    tuong_tu: str | None = None                  # tìm máy giống model_keywords[0]: "ngang_gia" | "re_hon" | "manh_hon"
+    so_luong_mua: int | None = None
+    tong_ngan_sach: int | None = None
+    cau_hoi_kien_thuc: str | None = None         # câu kiến thức viết lại cho đủ nghĩa, dùng để tìm trong kho tài liệu
+    chi_tiet: list = field(default_factory=list) # nhóm thông số khách hỏi thêm; do code điền (chi_tiet.py)
+    hoi_mua: bool = False                        # khách hỏi trả góp, tồn kho...; do code điền
+    gia_tu_suy: bool | None = None               # khoảng giá do code đặt quanh máy gốc (tìm máy tương tự), không phải ngân sách của khách
 
 
 def _num(x, lo, hi, as_int=False):
@@ -214,10 +245,10 @@ def _clean_sentence(s, max_len):
     return s[:max_len] if s else None
 
 
-def normalize_intent(raw: dict, brands: list[str]) -> Intent:
+def normalize_intent(raw: dict, brands: list[str], mo_rong: bool = False) -> Intent:
     """Kiểm tra & làm sạch JSON do AI trả về. Giá trị lạ -> bỏ, không bao giờ tin tuyệt đối."""
     raw = raw if isinstance(raw, dict) else {}
-    it = Intent()
+    it = Intent(mo_rong=mo_rong)
     it.intent = raw.get("intent") if raw.get("intent") in INTENTS else "out_of_scope"
 
     by_lower = {b.lower(): b for b in brands}
@@ -257,8 +288,8 @@ def normalize_intent(raw: dict, brands: list[str]) -> Intent:
     it.he_dieu_hanh = OS_MAP.get(hdh.lower()) if hdh else None
     it.cpu_keyword = _clean_text(raw.get("cpu_keyword"), 40)
     it.gpu_keyword = _clean_text(raw.get("gpu_keyword"), 60)
-    it.use_case = raw.get("use_case") if raw.get("use_case") in USE_CASE_RULES else None
-    it.sort_by = raw.get("sort_by") if raw.get("sort_by") in SORT_COLUMNS else None
+    it.use_case = raw.get("use_case") if raw.get("use_case") in (NHU_CAU if mo_rong else USE_CASE_RULES) else None
+    it.sort_by = raw.get("sort_by") if raw.get("sort_by") in ({*SORT_MOI, DANG_TIEN} if mo_rong else SORT_COLUMNS) else None
     it.sort_dir = "desc" if raw.get("sort_dir") == "desc" else "asc"
     lim = _num(raw.get("limit"), 1, 10, as_int=True)
     # Không ghi số lượng: gợi ý theo nhu cầu lấy 6 máy, liệt kê/lọc lấy 8 máy, để khách có nhiều lựa chọn.
@@ -272,7 +303,66 @@ def normalize_intent(raw: dict, brands: list[str]) -> Intent:
     it.clarify_question = _clean_sentence(raw.get("clarify_question"), 300)
     it.may_khac = raw.get("may_khac") is True
     _sap_xep_lai_linh_kien(it)
+    if mo_rong:
+        _them_truong_moi(it, raw, by_lower)
     return it
+
+
+# Mục AI bảo "CSDL chưa có" nhưng bảng laptop có thật
+_CO_TRONG_BANG = re.compile(r"ngày (?:ghi nhận|thu thập|cập nhật)|thời điểm|(?<!\w)link|đường dẫn|cân nặng|trọng lượng|màn hình|(?<!\w)ram(?!\w)|ssd|"
+                            r"ổ cứng|(?<!\w)cpu|chip|card|gpu|cảm ứng|hệ điều hành|^giá$|giá (?:hiện tại|bán|tham khảo|trung bình|thấp nhất|cao nhất)", re.I)
+_HOI_MUA = re.compile(r"trả góp|khuyến mãi|giảm giá|ưu đãi|quà tặng|tồn kho|còn hàng|hết hàng|giao hàng|ship|mua ở đâu|nơi (?:mua|bán)|"
+                      r"chỗ (?:mua|bán)|địa điểm|cửa hàng|đặt hàng|thanh toán", re.I)
+
+
+def _chuan_gb(n: int | None) -> int | None:
+    """AI hay đổi 2TB thành 2048GB trong khi CSDL ghi 2000GB. Đưa về cách ghi của CSDL."""
+    return n // 1024 * 1000 if n and n >= 1024 and n % 1024 == 0 else n
+
+
+def _them_truong_moi(it: Intent, raw: dict, by_lower: dict) -> None:
+    it.ssd_min_gb = _chuan_gb(it.ssd_min_gb)
+    for name in (raw.get("hang_loai_tru") or [])[:8]:
+        b = by_lower.get((_clean_text(name, 40) or "").lower())
+        if b and b not in it.hang_loai_tru:
+            it.hang_loai_tru.append(b)
+    it.hang = [h for h in it.hang if h not in it.hang_loai_tru]
+    it.man_net = raw.get("man_net") if raw.get("man_net") in ("2K", "4K") else None
+    it.tam_nen = raw.get("tam_nen") if raw.get("tam_nen") in ("OLED", "IPS") else None
+    it.tan_so_quet_min = _num(raw.get("tan_so_quet_min"), 30, 600, as_int=True)
+    it.nang_cap_ram = True if raw.get("nang_cap_ram") is True else None
+    it.den_ban_phim = True if raw.get("den_ban_phim") is True else None
+    it.cong = [c for c in dict.fromkeys(raw.get("cong") or []) if isinstance(c, str) and c in chi_tiet.CONG][:4]
+    it.tuong_tu = raw.get("tuong_tu") if raw.get("tuong_tu") in ("ngang_gia", "re_hon", "manh_hon") and it.model_keywords else None
+    it.cau_hoi_kien_thuc = _clean_sentence(raw.get("cau_hoi_kien_thuc"), 200)
+    it.so_luong_mua = _num(raw.get("so_luong_mua"), 2, 1000, as_int=True)
+    it.tong_ngan_sach = _num(raw.get("tong_ngan_sach"), 1_000_000, 1_000_000_000_000, as_int=True) if it.so_luong_mua else None
+    if it.tong_ngan_sach:                         # code chia tiền, AI không tự tính
+        it.gia_max = it.tong_ngan_sach // it.so_luong_mua
+    it.hoi_mua = any(_HOI_MUA.search(u) for u in it.unsupported)
+    it.unsupported = [u for u in it.unsupported if not _HOI_MUA.search(u) and not chi_tiet.tra_loi_duoc(u)
+                      and (re.search(r"tương lai|năm sau|sắp tới|dự đoán", u, re.I) or not _CO_TRONG_BANG.search(u))]
+    if it.intent != "compare" and it.model_keywords:   # hỏi đích danh một máy: các ô này là điều khách HỎI, không phải để lọc
+        it.tan_so_quet_min = it.nang_cap_ram = it.den_ban_phim = it.tam_nen = it.man_net = None
+        it.cong = []
+        if not it.tuong_tu and it.sort_by not in SORT_COLUMNS:
+            it.sort_by = None
+
+
+def _loc_them(it: Intent) -> list[tuple[str, str, str]]:
+    """(tên trường, mô tả, SQL) của các điều kiện chỉ có ở bảng thong_so_them. SQL là chuỗi cố định trong code hoặc số đã kiểm tra."""
+    out = []
+    if it.tan_so_quet_min:
+        out.append(("tan_so_quet_min", f"tần số quét từ {int(it.tan_so_quet_min)}Hz", f"tan_so_quet_hz >= {int(it.tan_so_quet_min)}"))
+    if it.tam_nen == "OLED":
+        out.append(("tam_nen", "màn hình OLED", "tam_nen LIKE '%OLED%'"))
+    if it.nang_cap_ram:
+        out.append(("nang_cap_ram", "nâng cấp được RAM", "nang_cap_ram = 1"))
+    if it.den_ban_phim:
+        out.append(("den_ban_phim", "có đèn bàn phím", chi_tiet.SQL_DEN_PHIM))
+    if it.cong:
+        out.append(("cong", "có cổng " + ", ".join(it.cong), " AND ".join(chi_tiet.sql_cong(c) for c in it.cong)))
+    return out
 
 
 def _sap_xep_lai_linh_kien(it: Intent) -> None:
@@ -316,6 +406,8 @@ def has_constraints(it: Intent) -> bool:
         or it.he_dieu_hanh or any(v is not None for v in (
             it.gia_min, it.gia_max, it.ram_min, it.ssd_min_gb, it.inch_min, it.inch_max,
             it.can_nang_max, it.gpu_roi, it.cam_ung))
+        or it.hang_loai_tru or it.man_net or it.tam_nen or it.tan_so_quet_min or it.nang_cap_ram or it.den_ban_phim or it.cong
+        or (it.mo_rong and it.sort_by)
     )
 
 
@@ -337,6 +429,8 @@ def describe_filters(it: Intent) -> str:
         p.append("hãng " + " hoặc ".join(it.hang))
     if it.unknown_brands:
         p.append("hãng " + ", ".join(it.unknown_brands))
+    if it.hang_loai_tru:
+        p.append("trừ hãng " + ", ".join(it.hang_loai_tru))
     if it.gia_min is not None and it.gia_max is not None:
         p.append(f"giá từ {_trieu(it.gia_min)} đến {_trieu(it.gia_max)}")
     elif it.gia_max is not None:
@@ -346,7 +440,7 @@ def describe_filters(it: Intent) -> str:
     if it.ram_min:
         p.append(f"RAM từ {it.ram_min}GB")
     if it.ssd_min_gb:
-        p.append(f"SSD từ {it.ssd_min_gb}GB")
+        p.append(f"SSD từ {cham_diem.dung_luong(it.ssd_min_gb) if it.mo_rong else f'{it.ssd_min_gb}GB'}")
     if it.inch_min is not None or it.inch_max is not None:
         p.append(f"màn hình {it.inch_min or ''}-{it.inch_max or ''} inch".replace("--", "-"))
     if it.can_nang_max is not None:
@@ -355,6 +449,11 @@ def describe_filters(it: Intent) -> str:
         p.append("có card đồ họa rời" if it.gpu_roi else "không có card rời")
     if it.cam_ung is not None:
         p.append("có cảm ứng" if it.cam_ung else "không cảm ứng")
+    if it.man_net:
+        p.append(f"màn hình từ {it.man_net}")
+    if it.tam_nen == "IPS":
+        p.append("màn hình IPS")
+    p += [mo_ta for _, mo_ta, _ in _loc_them(it)]
     if it.he_dieu_hanh:
         p.append(f"hệ điều hành {it.he_dieu_hanh}")
     if it.cpu_keyword:
@@ -362,7 +461,7 @@ def describe_filters(it: Intent) -> str:
     if it.gpu_keyword:
         p.append(f"card đồ họa {it.gpu_keyword}")
     if it.use_case:
-        ten = USE_CASE_RULES[it.use_case]["ten"]
+        ten = NHU_CAU[it.use_case]["ten"]
         # hỏi đích danh một máy, hoặc đã nới: nhu cầu chỉ để xếp hạng và nhắc, không phải điều kiện lọc
         p.append(f"ưu tiên {ten}" if it.noi_long or it.model_keywords else f"nhu cầu {ten} ({mo_ta_nhu_cau(it)})")
     return ", ".join(p) if p else "không có điều kiện cụ thể"
@@ -405,17 +504,28 @@ def _filter_clauses(it: Intent, nhu_cau: bool = True):
     if it.gpu_keyword:
         c, cp = _gpu_clause(it.gpu_keyword)
         where.append(c); params += cp
+    if it.hang_loai_tru:
+        where.append("h.ten_hang NOT IN (%s)" % ",".join("?" * len(it.hang_loai_tru)))
+        params += it.hang_loai_tru
+    if it.man_net:
+        where.append("l.x_res >= ?"); params.append(3840 if it.man_net == "4K" else 2560)
+    if it.tam_nen == "IPS":
+        where.append("l.ips = 1")
+    where += [f"l.id IN (SELECT laptop_id FROM {chi_tiet.BANG} WHERE {sql})" for _, _, sql in _loc_them(it)]
     if it.use_case and nhu_cau:
         where.append(_bac_sql(_bac(it)[0]))
     return where, params
 
 
 def _model_clause(keywords: list[str], mode: str):
-    """mode='phrase': tên model chứa nguyên cụm. mode='tokens': mỗi từ phải xuất hiện (ở tên model hoặc hãng)."""
+    """mode='exact': đúng cả tên. 'phrase': tên model chứa nguyên cụm. 'tokens': mỗi từ phải xuất hiện (ở tên model hoặc hãng)."""
     parts, params = [], []
     for kw in keywords:
         kw = kw.lower()
-        if mode == "phrase":
+        if mode == "exact":
+            parts.append("LOWER(l.ten_model) = ?")
+            params.append(kw)
+        elif mode == "phrase":
             parts.append("LOWER(l.ten_model) LIKE ? ESCAPE '\\'")
             params.append(_like(kw))
         else:
@@ -428,12 +538,21 @@ def _model_clause(keywords: list[str], mode: str):
     return "(" + " OR ".join(parts) + ")", params
 
 
+def _kieu_khop(con, kws: list[str], mo_rong: bool) -> str:
+    """Khách nêu đúng cả tên máy có thật ('Lenovo Slim 7') thì lấy đúng máy đó, đừng lẫn sang 'Lenovo Slim 7i'."""
+    if mo_rong and len(kws) == 1 and con.execute("SELECT 1 FROM laptop WHERE LOWER(ten_model) = ? LIMIT 1", (kws[0].lower(),)).fetchone():
+        return "exact"
+    return "phrase"
+
+
 def _order_by(it: Intent) -> str:
     sort_by, direction = it.sort_by, it.sort_dir
+    if sort_by == DANG_TIEN:                          # thứ tự thật do cham_diem.py xếp lại sau
+        sort_by = None
     if sort_by is None:
         # Gợi ý theo nhu cầu + ngân sách: ưu tiên máy gần ngân sách nhất (thường mạnh nhất trong tầm giá)
         sort_by, direction = ("gia", "desc") if (it.use_case and it.gia_max is not None) else ("gia", "asc")
-    col = SORT_COLUMNS[sort_by]                      # whitelist
+    col = SORT_MOI[sort_by]                          # whitelist (v0-v6 chỉ nhận được 3 cột trong SORT_COLUMNS)
     d = "DESC" if direction == "desc" else "ASC"     # whitelist
     return f"{col} IS NULL, {col} {d}, l.gia_vnd ASC, l.id ASC"
 
@@ -447,18 +566,20 @@ class SearchResult:
     total_models: int | None = None
     fuzzy: bool = False
     notes: list = field(default_factory=list)
+    cach_xep: str | None = None                     # v7: máy được xếp theo gì
+    noi: list = field(default_factory=list)         # v7: bỏ điều kiện nào thì có máy
     goi_y: dict | None = None                       # máy rẻ nhất đủ mức cho nhu cầu nhưng vượt ngân sách
     da_het: bool = False                           # có máy phù hợp nhưng khách đã xem hết
     tinh_san: list = field(default_factory=list)   # phép cộng, trừ do CODE làm; AI chỉ đọc lại
 
 
-def present_row(r: sqlite3.Row) -> dict:
+def present_row(r: sqlite3.Row, mo_rong: bool = False) -> dict:
     """Chuyển 1 dòng CSDL thành dict gọn, dễ đọc, kèm các chuỗi đã định dạng sẵn."""
-    storage = []
+    storage, gb = [], cham_diem.dung_luong if mo_rong else lambda n: f"{n}GB"
     if r["ssd_gb"]:
-        storage.append(f"SSD {r['ssd_gb']}GB")
+        storage.append(f"SSD {gb(r['ssd_gb'])}")
     if r["hdd_gb"]:
-        storage.append(f"{r['hdd_gb']}GB (không phải SSD)")
+        storage.append(f"{gb(r['hdd_gb'])} (không phải SSD)")
     screen = f"{r['man_hinh_inch']:g} inch" if r["man_hinh_inch"] else None
     if screen and r["do_phan_giai"]:
         screen += f", {r['do_phan_giai']}"
@@ -473,6 +594,8 @@ def present_row(r: sqlite3.Row) -> dict:
 
 
 def _run_search(con, it: Intent, res: SearchResult) -> None:
+    if it.mo_rong and it.tuong_tu:
+        return _tim_tuong_tu(con, it, res)
     _tim(con, it, res)
     co_gia = it.gia_min is not None or it.gia_max is not None
     if it.model_keywords and co_gia and not res.rows:
@@ -483,6 +606,20 @@ def _run_search(con, it: Intent, res: SearchResult) -> None:
             res.rows, res.total, res.total_models = thu.rows, thu.total, thu.total_models
             res.notes.append("Máy khách hỏi có trong CSDL nhưng KHÔNG bản nào nằm trong khoảng giá khách nêu; "
                              "các dòng dưới là giá thật của máy đó.")
+    if it.mo_rong and it.model_keywords and (not res.rows or res.fuzzy):
+        _bo_dieu_kien_sai(con, it, res)
+    if it.mo_rong and it.model_keywords and not res.rows:
+        _sua_loi_go(con, it, res)
+    if it.mo_rong and not it.model_keywords and not res.rows and not res.da_het:
+        _goi_y_noi(con, it, res)
+    if it.mo_rong and len(it.model_keywords) == 1 and res.rows and not res.fuzzy and _kieu_khop(con, it.model_keywords, True) == "exact":
+        c, cp = _model_clause(it.model_keywords, "phrase")
+        khac = [r[0] for r in con.execute(f"SELECT DISTINCT l.ten_model {FROM_JOIN} WHERE {c} AND LOWER(l.ten_model) <> ? ORDER BY l.ten_model LIMIT 4",
+                                          [*cp, it.model_keywords[0].lower()])]
+        if khac:
+            res.notes.append("CSDL còn các mẫu có tên gần giống: " + ", ".join(khac[:3]) + ("..." if len(khac) > 3 else ""))
+    if it.mo_rong and it.so_luong_mua and res.rows:
+        _mua_nhieu(it, res)
     if it.model_keywords and it.gia_max is not None and not res.fuzzy:
         for r in res.rows:
             du = it.gia_max - r["gia_vnd"]
@@ -493,7 +630,7 @@ def _tim(con, it: Intent, res: SearchResult) -> None:
     kws = it.model_keywords
     bac = _bac(it) if it.use_case else []            # hỏi đích danh một máy: chỉ dùng để nhắc điểm chưa đạt, không lọc
     base_where, base_params = _filter_clauses(it, nhu_cau=False)
-    modes = ["phrase", "tokens"] if kws else [None]
+    modes = [_kieu_khop(con, kws, it.mo_rong), "tokens"] if kws else [None]
 
     def dem(sql, params):
         return con.execute(f"SELECT COUNT(*), COUNT(DISTINCT l.ten_model) {FROM_JOIN} WHERE {sql}", params).fetchone()
@@ -503,8 +640,8 @@ def _tim(con, it: Intent, res: SearchResult) -> None:
         if kws:
             c, cp = _model_clause(kws, mode)
             where.append(c); params += cp
-        if it.sort_by == "can_nang":
-            where.append("l.can_nang_kg IS NOT NULL")
+        if it.sort_by in ("can_nang", "pin", "tan_so_quet"):
+            where.append(f"{SORT_MOI[it.sort_by]} IS NOT NULL")
         chung = " AND ".join(where) or "1=1"
         where_sql = f"{chung} AND {_bac_sql(bac[0])}" if bac and not kws else chung
         total, models = dem(where_sql, params)
@@ -538,22 +675,28 @@ def _tim(con, it: Intent, res: SearchResult) -> None:
             if con_lai < models:
                 res.notes.append(f"Đã bỏ qua {models - con_lai} mẫu giới thiệu trước đó, các máy dưới đây đều là mẫu khác"
                                  + (" và là những mẫu cuối cùng còn phù hợp." if con_lai <= it.limit else "."))
-        fetch = it.limit if kws else total if it.bo_qua or it.noi_long else min(it.limit * 8, 80)
+        xep_diem = it.mo_rong and not kws and it.sort_by in (None, DANG_TIEN)
+        fetch = it.limit if kws else total if it.bo_qua or it.noi_long or xep_diem else min(it.limit * 8, 80)
         dat = "".join(f", {d.sql} AS dat{i}" for i, d in enumerate(bac[0])) if bac else ""
-        dat += f", {hang_bac or 0} AS bac"
+        dat += f", {hang_bac or 0} AS bac, l.x_res"
         cur = con.execute(
             f"SELECT {SELECT_COLS}{dat} {FROM_JOIN} WHERE {where_sql} ORDER BY {hang_bac + ', ' if hang_bac else ''}{_order_by(it)} LIMIT ?", params + [fetch])
         seen = set()
+        if xep_diem:
+            cur = _xep_theo_diem(cur.fetchall(), it)
+            res.cach_xep = cham_diem.cach_xep(it.use_case, it.gia_max is not None and it.sort_by != DANG_TIEN)
         for r in cur:
             if not kws:                   # liệt kê/gợi ý: mỗi model chỉ lấy 1 cấu hình tốt nhất
                 if r["ten_model"] in seen:
                     continue
                 seen.add(r["ten_model"])
-            d = present_row(r)
+            d = present_row(r, it.mo_rong)
+            if xep_diem and (ly_do := cham_diem.ly_do(r, it.use_case, None if it.gia_tu_suy else it.gia_max)):
+                d["ly_do"] = ly_do
             chua = [x.thieu if r[f"dat{i}"] is not None else f"chưa có dữ liệu để biết có đạt mức '{x.mo_ta}'"
                     for i, x in enumerate(bac[0]) if not r[f"dat{i}"]] if bac else []
-            if it.noi_long and r["bac"] == len(bac) - 1 and "bac_cuoi" in USE_CASE_RULES[it.use_case]:
-                chua.append(USE_CASE_RULES[it.use_case]["bac_cuoi"])
+            if it.noi_long and r["bac"] == len(bac) - 1 and "bac_cuoi" in NHU_CAU[it.use_case]:
+                chua.append(NHU_CAU[it.use_case]["bac_cuoi"])
             if chua:
                 d["chua_dat"] = ", ".join(chua)
             res.rows.append(d)
@@ -563,9 +706,156 @@ def _tim(con, it: Intent, res: SearchResult) -> None:
         _ghi_chu_nhu_cau(con, it, res, du_muc)
 
 
+def _xep_theo_diem(rows: list, it: Intent) -> list:
+    """Máy đủ mức đứng trước, trong cùng bậc thì điểm cao đứng trước. Khách không chọn hãng thì mỗi hãng tối đa 2 mẫu ở đợt đầu."""
+    dang_tien = it.sort_by == DANG_TIEN
+    rows = sorted(rows, key=lambda r: (r["bac"], -cham_diem.diem(r, it.use_case, it.gia_max, dang_tien), r["gia_vnd"], r["id"]))
+    if it.hang or it.noi_long:
+        return rows
+    dau, sau, dem_hang, seen = [], [], {}, set()
+    for r in rows:
+        moi = r["ten_model"] not in seen
+        seen.add(r["ten_model"])
+        if moi and dem_hang.get(r["hang"], 0) < 2:
+            dem_hang[r["hang"]] = dem_hang.get(r["hang"], 0) + 1
+            dau.append(r)
+        else:
+            sau.append(r)
+    return dau + sau
+
+
+# Trường điều kiện -> (mô tả lấy từ describe_filters, cách đọc giá trị thật của máy)
+_THAT = {
+    "gpu_keyword": lambda r: r["gpu"], "gpu_roi": lambda r: ("card rời " if r["card_roi"] == "Có" else "card tích hợp ") + (r["gpu"] or ""),
+    "cpu_keyword": lambda r: r["cpu"], "ram_min": lambda r: f"RAM {r['ram_gb']}GB", "ssd_min_gb": lambda r: r["o_cung"],
+    "inch": lambda r: r["man_hinh"], "can_nang_max": lambda r: f"{_so(r['can_nang_kg'])} kg" if r["can_nang_kg"] else None,
+    "cam_ung": lambda r: "có cảm ứng" if r["cam_ung"] == "Có" else "không cảm ứng", "he_dieu_hanh": lambda r: r["he_dieu_hanh"],
+    "gia": lambda r: r["gia_hien_thi"], "hang": lambda r: r["hang"],
+}
+_TRUONG = {"gia": {"gia_min": None, "gia_max": None}, "inch": {"inch_min": None, "inch_max": None}, "hang": {"hang": []},
+           "hang_loai_tru": {"hang_loai_tru": []}, "cong": {"cong": []},
+           **{k: {k: None} for k in ("ram_min", "ssd_min_gb", "can_nang_max", "gpu_roi", "cam_ung", "he_dieu_hanh", "cpu_keyword", "gpu_keyword",
+                                     "use_case", "man_net", "tam_nen", "tan_so_quet_min", "nang_cap_ram", "den_ban_phim")}}
+
+
+def _dang_dat(it: Intent) -> list[str]:
+    """Tên các nhóm điều kiện khách đang đặt."""
+    return [k for k, bo in _TRUONG.items() if any(getattr(it, f) not in (None, []) for f in bo)]
+
+
+def _chi_giu(it: Intent, giu: str | None) -> Intent:
+    """Bản sao của `it` chỉ giữ một nhóm điều kiện (None = bỏ hết), vẫn giữ tên máy."""
+    return replace(it, **{f: v for k, bo in _TRUONG.items() if k != giu for f, v in bo.items()})
+
+
+def _bo_dieu_kien_sai(con, it: Intent, res: SearchResult) -> None:
+    """Khách nói sai về một máy có thật ('Zenbook 14 có RTX 5060 đúng không'): đưa dữ liệu thật và nói rõ chỗ không đúng."""
+    dat = [k for k in _dang_dat(it) if k not in ("use_case", "hang_loai_tru")]
+    if not dat:
+        return
+    thu = SearchResult(kind=res.kind)
+    _tim(con, _chi_giu(it, None), thu)
+    if not thu.rows or thu.fuzzy:
+        return
+    res.rows, res.total, res.total_models, res.fuzzy = thu.rows, thu.total, thu.total_models, False
+    sai = []
+    for k in dat:
+        mot = SearchResult(kind=res.kind)
+        rieng = _chi_giu(it, k)
+        _tim(con, rieng, mot)
+        if not mot.rows or mot.fuzzy:
+            that = "; ".join(dict.fromkeys(filter(None, (_THAT[k](r) for r in thu.rows)))) if k in _THAT else ""
+            mo_ta = describe_filters(replace(rieng, model_keywords=[]))
+            sai.append(f"Không bản nào của máy này đúng với '{mo_ta}'" + (f", dữ liệu thật là: {that}" if that else ""))
+    res.notes += sai or ["Không bản nào của máy này có đủ tất cả điều kiện khách nêu cùng lúc; các dòng dưới là những bản đang có"]
+
+
+def _tu_vung(con) -> dict:
+    """Mọi từ xuất hiện trong tên máy và tên hãng, để đoán lỗi gõ."""
+    tu: dict = {}
+    for ten, hang in con.execute(f"SELECT DISTINCT l.ten_model, h.ten_hang {FROM_JOIN}"):
+        for t in re.findall(r"[a-z]{4,}", f"{ten} {hang}".lower()):
+            tu[t] = tu.get(t, 0) + 1
+    return tu
+
+
+def _sua_loi_go(con, it: Intent, res: SearchResult) -> None:
+    """'thinkpat x1 cacbon' -> 'thinkpad x1 carbon'. Chỉ sửa từ chữ cái, số giữ nguyên; kết quả luôn ghi rõ là đoán."""
+    import difflib
+    tu, moi = _tu_vung(con), []
+    for kw in it.model_keywords:
+        ra = []
+        for t in kw.lower().split():
+            if re.fullmatch(r"[a-z]{4,}", t) and t not in tu:
+                gan = difflib.get_close_matches(t, tu, n=1, cutoff=0.8)
+                if not gan:
+                    return
+                t = gan[0]
+            ra.append(t)
+        moi.append(" ".join(ra))
+    if moi == [k.lower() for k in it.model_keywords]:
+        return
+    thu = SearchResult(kind=res.kind)
+    _tim(con, replace(_chi_giu(it, None), model_keywords=moi), thu)
+    if thu.rows:
+        res.rows, res.total, res.total_models, res.fuzzy = thu.rows, thu.total, thu.total_models, thu.fuzzy
+        res.notes.append(f"Khách gõ '{', '.join(it.model_keywords)}', hệ thống hiểu là '{', '.join(moi)}'")
+        it.model_keywords = moi
+
+
+def _goi_y_noi(con, it: Intent, res: SearchResult) -> None:
+    """Không có máy nào: thử bỏ từng điều kiện để chỉ ra điều kiện nào đang chặn."""
+    ra = []
+    for k in _dang_dat(it):
+        thu = SearchResult(kind=res.kind)
+        _tim(con, replace(it, bo_qua=[], **_TRUONG[k]), thu)
+        if thu.total and thu.rows:
+            bo = describe_filters(replace(_chi_giu(it, k), model_keywords=[]))
+            vi_du = min(thu.rows, key=lambda r: r["gia_vnd"])
+            ra.append((k == "use_case", -thu.total_models, f"bỏ điều kiện '{bo}' thì có {thu.total_models} mẫu, ví dụ {vi_du['ten_model']} giá {vi_du['gia_hien_thi']}"))
+    res.noi = [x for _, _, x in sorted(ra)[:2]]
+
+
+def _mua_nhieu(it: Intent, res: SearchResult) -> None:
+    n = it.so_luong_mua
+    if it.tong_ngan_sach:
+        res.tinh_san.append(f"Tổng {fmt_gia(it.tong_ngan_sach)} chia cho {n} máy: mỗi máy tối đa {fmt_gia(it.gia_max)}")
+    for r in res.rows:
+        r[f"tien_mua_{n}_may"] = fmt_gia(n * r["gia_vnd"])
+
+
+def _tim_tuong_tu(con, it: Intent, res: SearchResult) -> None:
+    """Tìm máy giống một máy khách nêu: cùng kiểu card, màn hình chênh tối đa 1 inch, giá quanh máy gốc."""
+    ten = it.model_keywords[0]
+    goc = SearchResult(kind=res.kind)
+    _tim(con, Intent(mo_rong=True, model_keywords=[ten], sort_by="gia"), goc)
+    if not goc.rows or goc.fuzzy:
+        res.notes.append(f"Không có đúng máy '{ten}' trong CSDL nên chưa tìm được máy tương tự")
+        return
+    g = con.execute("SELECT id, gia_vnd, gpu_roi, ram_gb, man_hinh_inch FROM laptop WHERE id = ?", (goc.rows[0]["id"],)).fetchone()
+    thap, cao, ram = {"ngang_gia": (.8, 1.15, 1), "re_hon": (.55, .97, 0), "manh_hon": (.97, 1.4, 1)}[it.tuong_tu]
+    it.model_keywords, it.hang = [], [] if it.hang == [goc.rows[0]["hang"]] else it.hang
+    it.gia_tu_suy = it.gia_max is None or None
+    it.gia_max = it.gia_max or int(g["gia_vnd"] * cao)
+    it.gia_min = it.gia_min or min(int(g["gia_vnd"] * thap), it.gia_max)
+    it.gpu_roi = bool(g["gpu_roi"]) if it.gpu_roi is None else it.gpu_roi
+    if it.ram_min is None:
+        it.ram_min = g["ram_gb"] if ram else min(g["ram_gb"], 8)
+    if g["man_hinh_inch"] and it.inch_min is None and it.inch_max is None:
+        it.inch_min, it.inch_max = round(g["man_hinh_inch"] - 1, 1), round(g["man_hinh_inch"] + 1, 1)
+    it.bo_qua = list(dict.fromkeys([*it.bo_qua, *(r["ten_model"] for r in goc.rows)]))
+    _tim(con, it, res)
+    if not res.rows:
+        it.ram_min = None
+        _tim(con, it, res)
+    m = goc.rows[0]
+    res.notes = [f"Máy gốc: {m['ten_model']} (bản rẻ nhất: {m['cpu']}, RAM {m['ram_gb']}GB, {m['o_cung']}, giá {m['gia_hien_thi']})",
+                 f"Máy tương tự ở đây nghĩa là: {describe_filters(replace(it, use_case=None))}"]
+
+
 def _ghi_chu_nhu_cau(con, it: Intent, res: SearchResult, du_muc: int) -> None:
     """Nói thẳng vì sao máy chưa thật hợp nhu cầu, và cần thêm bao nhiêu tiền để có máy đủ mức."""
-    luat = USE_CASE_RULES[it.use_case]
+    luat = NHU_CAU[it.use_case]
     muc = f"mức nên có cho {luat['ten']} ({mo_ta_nhu_cau(it)})"
     if res.rows:
         dat = sum("chua_dat" not in r for r in res.rows)
@@ -582,8 +872,8 @@ def _ghi_chu_nhu_cau(con, it: Intent, res: SearchResult, du_muc: int) -> None:
     where, params = _filter_clauses(replace(it, gia_min=None, gia_max=None))
     r = con.execute(f"SELECT {SELECT_COLS} {FROM_JOIN} WHERE {' AND '.join(where)} AND l.gia_vnd > ? "
                     "ORDER BY l.gia_vnd, l.id LIMIT 1", params + [it.gia_max]).fetchone()
-    if r:
-        m = res.goi_y = present_row(r)
+    if r and not (it.mo_rong and res.rows and r["gia_vnd"] > 1.5 * it.gia_max):   # đã có máy để xem thì đừng rủ thêm quá nửa ngân sách
+        m = res.goi_y = present_row(r, it.mo_rong)
         card = f"card {m['gpu']}, " if m["card_roi"] == "Có" else ""
         res.notes.append(f"Nếu thêm {fmt_gia(m['gia_vnd'] - it.gia_max)} thì có {m['ten_model']} đủ mức nên có: "
                          f"{m['cpu']}, {card}RAM {m['ram_gb']}GB, giá {m['gia_hien_thi']}.")
@@ -593,7 +883,7 @@ def _run_compare(con, it: Intent, res: SearchResult) -> None:
     re_nhat = []
     for kw in it.model_keywords[:3]:
         found, fuzzy = [], False
-        for mode in ("phrase", "tokens"):
+        for mode in (_kieu_khop(con, [kw], it.mo_rong), "tokens"):
             c, cp = _model_clause([kw], mode)
             cur = con.execute(
                 f"SELECT {SELECT_COLS} {FROM_JOIN} WHERE {c} ORDER BY l.gia_vnd ASC, l.id ASC LIMIT 3", cp)
@@ -608,7 +898,7 @@ def _run_compare(con, it: Intent, res: SearchResult) -> None:
             res.fuzzy = True
             res.notes.append(f"Không có đúng model '{kw}', các dòng dưới nhãn này chỉ là model gần giống.")
         for r in found:
-            d = present_row(r)
+            d = present_row(r, it.mo_rong)
             d["yeu_cau"] = kw
             res.rows.append(d)
             if r is found[0] and not fuzzy:
@@ -616,6 +906,42 @@ def _run_compare(con, it: Intent, res: SearchResult) -> None:
     res.total = len(res.rows)
     if len(re_nhat) == 2:
         res.tinh_san = _chenh_lech(*re_nhat)
+    if it.mo_rong and len(re_nhat) >= 2:
+        _so_sanh_them(con, it, res, re_nhat)
+
+
+def _so_sanh_them(con, it: Intent, res: SearchResult, re_nhat: list[dict]) -> None:
+    """Thêm phần so ba máy và chỉ ra máy hợp nhu cầu hơn, theo đúng quy tắc trong NHU_CAU."""
+    if len(re_nhat) > 2:
+        res.tinh_san.append("Bản rẻ nhất: " + ", ".join(f"{r['yeu_cau']} {r['gia_hien_thi']}" for r in re_nhat))
+        res.tinh_san.append(f"Rẻ nhất là {min(re_nhat, key=lambda r: r['gia_vnd'])['yeu_cau']}")
+        co_can = [r for r in re_nhat if r["can_nang_kg"]]
+        if len(co_can) == len(re_nhat):
+            nhe = min(co_can, key=lambda r: r["can_nang_kg"])
+            res.tinh_san.append(f"Nhẹ nhất là {nhe['yeu_cau']} ({_so(nhe['can_nang_kg'])} kg)")
+    ts = {r["yeu_cau"]: cham_diem.tung_phan(con.execute(f"SELECT {SELECT_COLS}, l.x_res {FROM_JOIN} WHERE l.id = ?", (r["id"],)).fetchone()) for r in re_nhat}
+    for phan, ten in (("cpu", "CPU thuộc dòng cao hơn"), ("gpu", "Card đồ họa mạnh hơn"), ("ram", "RAM nhiều hơn"), ("man", "Màn hình nét hơn")):
+        thu = sorted(ts, key=lambda k: -ts[k][phan])
+        if ts[thu[0]][phan] - ts[thu[1]][phan] > .08:
+            res.tinh_san.append(f"{ten} (bản rẻ nhất): {thu[0]}")
+    if not it.use_case:
+        return
+    muc, dat = _bac(replace(it, model_keywords=[]))[0], []
+    for r in re_nhat:
+        c, cp = _model_clause([r["yeu_cau"]], _kieu_khop(con, [r["yeu_cau"]], True))
+        dk = " AND ".join(d.sql for d in muc) or "1=1"
+        m = con.execute(f"SELECT {SELECT_COLS} {FROM_JOIN} WHERE {c} AND {dk} ORDER BY l.gia_vnd LIMIT 1", cp).fetchone()
+        if m:
+            dat.append(r["yeu_cau"])
+            res.tinh_san.append(f"{r['yeu_cau']} đạt mức nên có cho {NHU_CAU[it.use_case]['ten']} từ bản giá {fmt_gia(m['gia_vnd'])}")
+        else:
+            co = con.execute(f"SELECT {', '.join(d.sql for d in muc) or '1'} {FROM_JOIN} WHERE l.id = ?", (r["id"],)).fetchone()
+            res.tinh_san.append(f"{r['yeu_cau']} chưa đạt mức nên có cho {NHU_CAU[it.use_case]['ten']}: "
+                                + ", ".join(d.thieu for d, x in zip(muc, co) if not x))
+    trong = cham_diem.TRONG_SO[it.use_case]
+    chon = max(dat or ts, key=lambda k: sum(w * ts[k][p] for p, w in trong.items()))
+    res.tinh_san.append(f"Hợp hơn cho {NHU_CAU[it.use_case]['ten']} theo quy tắc của hệ thống: {chon}"
+                        + ("" if dat else " (dù chưa máy nào đạt đủ mức nên có)"))
 
 
 def _so(x: float) -> str:
@@ -639,6 +965,8 @@ def _chenh_lech(a: dict, b: dict) -> list[str]:
 def _run_stats(con, it: Intent, res: SearchResult) -> None:
     where, params = _filter_clauses(it)
     where_sql = " AND ".join(where) or "1=1"
+    if it.mo_rong:
+        return _thong_ke_gia(con, where, params, it, res)
     cur = con.execute(
         f"SELECT h.ten_hang AS hang, COUNT(*) AS so_mau {FROM_JOIN} WHERE {where_sql} "
         "GROUP BY h.ten_hang ORDER BY so_mau DESC, h.ten_hang LIMIT 10", params)
@@ -646,8 +974,47 @@ def _run_stats(con, it: Intent, res: SearchResult) -> None:
     res.total = sum(r["so_mau"] for r in res.rows)
 
 
+def _thong_ke_gia(con, where: list, params: list, it: Intent, res: SearchResult) -> None:
+    """Đếm máy và tính giá thấp nhất, trung bình, cao nhất theo hãng. Số do SQL tính, AI chỉ đọc lại."""
+    if it.model_keywords:
+        c, cp = _model_clause(it.model_keywords, "phrase")
+        where.append(c); params += cp
+    where_sql = " AND ".join(where) or "1=1"
+    so = "COUNT(*) AS n, COUNT(DISTINCT l.ten_model) AS m, MIN(l.gia_vnd) AS thap, AVG(l.gia_vnd) AS tb, MAX(l.gia_vnd) AS cao"
+    tron = lambda v: fmt_gia(round(v / 10_000) * 10_000)
+    cur = con.execute(f"SELECT h.ten_hang AS hang, {so} {FROM_JOIN} WHERE {where_sql} GROUP BY h.ten_hang ORDER BY n DESC, h.ten_hang", params)
+    ds = [{"hang": r["hang"], "so_mau": r["n"], "gia_thap_nhat": fmt_gia(r["thap"]), "gia_trung_binh": tron(r["tb"]), "gia_cao_nhat": fmt_gia(r["cao"])} for r in cur]
+    res.total = sum(r["so_mau"] for r in ds)
+    res.rows = ds[:10]
+    if not ds:
+        return _goi_y_noi(con, it, res)
+    r = con.execute(f"SELECT {so} {FROM_JOIN} WHERE {where_sql}", params).fetchone()
+    res.tinh_san = [f"Tổng cộng {r['n']} cấu hình thuộc {r['m']} mẫu máy của {len(ds)} hãng",
+                    f"Giá thấp nhất {fmt_gia(r['thap'])}, trung bình khoảng {tron(r['tb'])}, cao nhất {fmt_gia(r['cao'])}"]
+
+
+def _kiem_bang_them(con, it: Intent, res: SearchResult) -> None:
+    """Báo trước là tiêu chí này chỉ có dữ liệu cho một phần số máy. CSDL chưa có bảng thêm thì bỏ các tiêu chí đó."""
+    can = [mo_ta for _, mo_ta, _ in _loc_them(it)] + ([{"pin": "dung lượng pin", "tan_so_quet": "tần số quét"}[it.sort_by]] if it.sort_by in ("pin", "tan_so_quet") else [])
+    if not can:
+        return
+    n = chi_tiet.so_may(con)
+    if n:
+        tong = con.execute("SELECT COUNT(*) FROM laptop").fetchone()[0]
+        res.notes.append(f"Tiêu chí {', '.join(can)} mới có dữ liệu cho {n} trên {tong} cấu hình nên chỉ tìm trong số đó")
+        if it.sort_by == "pin":
+            res.notes.append("Xếp theo dung lượng pin (Wh); số giờ dùng thật còn tùy độ sáng màn hình và việc đang làm")
+    else:
+        it.unsupported += can
+        it.tan_so_quet_min = it.nang_cap_ram = it.den_ban_phim = None
+        it.cong, it.tam_nen = [], None if it.tam_nen == "OLED" else it.tam_nen
+        it.sort_by = None if it.sort_by in ("pin", "tan_so_quet") else it.sort_by
+
+
 def run_intent(con: sqlite3.Connection, it: Intent) -> SearchResult:
     res = SearchResult(kind=it.intent)
+    if it.mo_rong and it.intent in ("search", "stats"):
+        _kiem_bang_them(con, it, res)
     if it.unknown_brands:
         res.notes.append("Hãng không có trong CSDL: " + ", ".join(it.unknown_brands) + ".")
         if not it.hang:
@@ -658,4 +1025,7 @@ def run_intent(con: sqlite3.Connection, it: Intent) -> SearchResult:
         _run_stats(con, it, res)
     else:
         _run_search(con, it, res)
+    if it.mo_rong and it.chi_tiet and it.intent != "stats":
+        # hỏi "có cổng HDMI không" khi đang xem danh sách thì chỉ cần cho các máy đầu bảng
+        chi_tiet.gan(con, res.rows if it.model_keywords or it.intent == "compare" else res.rows[:5], it.chi_tiet)
     return res

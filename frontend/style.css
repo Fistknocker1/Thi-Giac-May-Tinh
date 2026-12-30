@@ -249,6 +249,8 @@ button, input { font: inherit; color: inherit; }
 
 .scope { display: flex; flex-wrap: wrap; gap: 4px 16px; margin-top: 8px; font-size: .8125rem; color: var(--muted); }
 .usage { margin: 0; font-size: .8125rem; color: var(--muted); font-variant-numeric: tabular-nums; }
+.next { display: flex; flex-wrap: wrap; gap: 8px; }
+.next .chip { height: auto; min-height: 36px; padding: 8px 12px; white-space: normal; text-align: left; line-height: 1.4; }
 .legend { display: inline-flex; align-items: center; gap: 8px; }
 .swatch { width: 8px; height: 8px; border-radius: 2px; background: var(--best); }
 

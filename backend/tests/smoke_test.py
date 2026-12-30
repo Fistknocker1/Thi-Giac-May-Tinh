@@ -309,7 +309,7 @@ llm._reset_learned()
 # 7) toàn luồng với Gemini giả lập (phân tích -> truy vấn thật -> diễn đạt)
 llm._client, calls = fake_client([Resp(json.dumps({**llm_mock._blank(), "intent": "search", "gia_max": 15000000, "ram_min": 16})),
                                   Resp("TRẢ LỜI TỪ GEMINI")])
-r = handle_chat("laptop dưới 15 triệu ram 16", [], S_GEM)
+r = handle_chat("laptop dưới 15 triệu ram 16 chạy êm một chút", [], S_GEM)
 check("toàn luồng Gemini: 2 lần gọi AI, kết quả thật từ CSDL", len(calls) == 2 and r["reply"].startswith("TRẢ LỜI TỪ GEMINI\nNguồn: LT")
       and r["results"] and all(x["gia_vnd"] <= 15_000_000 and x["ram_gb"] >= 16 for x in r["results"]))
 check("lần gọi 2 không gửi response_format (chỉ văn bản)", "response_format" not in calls[1])
@@ -365,24 +365,24 @@ check("token suy nghĩ chỉ nằm trong total vẫn được tính", usage.read
 SEARCH = json.dumps({**llm_mock._blank(), "intent": "search", "gia_max": 15_000_000})
 toi_uu.CACHE.clear(); usage.TOTALS.reset(); llm._reset_learned()
 llm._client, calls = fake_client([resp_u(SEARCH, 1000, 50), resp_u("TRẢ LỜI", 800, 100), Resp(SEARCH), Resp("TRẢ LỜI")])
-r1 = handle_chat("máy nào dưới 15 triệu", [], S_RAG)
+r1 = handle_chat("máy nào chạy êm dưới 15 triệu", [], S_RAG)
 check("cộng đúng token của 2 lần gọi", r1["su_dung"]["token_vao"] == 1800 and r1["su_dung"]["token_ra"] == 150
       and r1["su_dung"]["luot_goi_ai"] == 2, str(r1["su_dung"]))
-r2 = handle_chat("  Máy nào dưới 15 TRIỆU? ", [], S_RAG)
+r2 = handle_chat("  Máy nào CHẠY ÊM dưới 15 triệu? ", [], S_RAG)
 check("hỏi lại -> lấy từ bộ nhớ đệm, 0 token, cùng kết quả", len(calls) == 2 and r2["su_dung"]["tu_bo_nho_dem"]
       and r2["su_dung"]["token_vao"] == 0 and r2["results"] == r1["results"] and r2["reply"] == r1["reply"])
-handle_chat("máy nào dưới 15 triệu", [{"role": "user", "content": "chỉ xem Dell"}], S_RAG)
+handle_chat("máy nào chạy êm dưới 15 triệu", [{"role": "user", "content": "chỉ xem Dell"}], S_RAG)
 check("khác lịch sử -> không dùng nhầm bộ nhớ đệm", len(calls) > 2)
 sm = usage.summary(S_RAG)
 check("/usage: đếm đúng số câu, số lần dùng bộ nhớ đệm, tách theo bước", sm["so_cau_hoi"] == 3
       and sm["tra_loi_tu_bo_nho_dem"] == 1 and {"phan_tich", "dien_dat"} <= set(sm["theo_buoc"]))
 r2["results"].clear()
-check("sửa kết quả trả về không làm hỏng bộ nhớ đệm", handle_chat("máy nào dưới 15 triệu", [], S_RAG)["results"])
+check("sửa kết quả trả về không làm hỏng bộ nhớ đệm", handle_chat("máy nào chạy êm dưới 15 triệu", [], S_RAG)["results"])
 
 toi_uu.CACHE.clear(); llm._reset_learned()
 llm._client, calls = fake_client([Resp(SEARCH), Err(500, "boom"), Resp(SEARCH), Resp("OK LẦN 2")])
-handle_chat("máy dưới 15 triệu", [], S_RAG)
-check("câu trả lời dự phòng khi AI lỗi KHÔNG bị lưu", handle_chat("máy dưới 15 triệu", [], S_RAG)["reply"].startswith("OK LẦN 2"))
+handle_chat("máy chạy êm dưới 15 triệu", [], S_RAG)
+check("câu trả lời dự phòng khi AI lỗi KHÔNG bị lưu", handle_chat("máy chạy êm dưới 15 triệu", [], S_RAG)["reply"].startswith("OK LẦN 2"))
 
 import re                                             # noqa: E402
 from pathlib import Path                              # noqa: E402
@@ -487,7 +487,7 @@ check("tên card không bị ghép vào SQL", "zz" not in " ".join(w_doc) and an
 check("CPU: 'i7 13620H' và 'Intel i5' đều tìm được", chay(cpu_keyword="i7 13620H").total == dem("cpu LIKE '%i7-13620H%'")
       and chay(cpu_keyword="Intel i5").total == dem("cpu LIKE '%Core i5%'"))
 
-print("\n" + "=" * 70, "\nI. PHIÊN BẢN v0-v6, SỐ TÍNH SẴN, GHI NHỚ, NGUỒN\n" + "=" * 70)
+print("\n" + "=" * 70, "\nI. PHIÊN BẢN v0-v7, SỐ TÍNH SẴN, GHI NHỚ, NGUỒN\n" + "=" * 70)
 from dataclasses import fields                        # noqa: E402
 
 from app.phien_ban import PHIEN_BAN                   # noqa: E402
@@ -495,7 +495,7 @@ from app.phien_ban import PHIEN_BAN                   # noqa: E402
 ds = list(PHIEN_BAN.values())
 for truoc_, sau_ in zip(ds, ds[1:]):
     doi = {f.name for f in fields(sau_) if getattr(truoc_, f.name) != getattr(sau_, f.name)} - {"ma", "thay_doi", "ly_do"}
-    nhom = {"v1": {"prompt", "max_ra_may", "max_ra_kien_thuc"}, "v3": {"top_k", "nguong"}}.get(sau_.ma)
+    nhom = {"v1": {"prompt", "max_ra_may", "max_ra_kien_thuc"}, "v3": {"top_k", "nguong"}, "v7": {"mo_rong", "prompt", "max_ra_may"}}.get(sau_.ma)
     check(f"{sau_.ma} chỉ đổi một yếu tố so với {truoc_.ma}", doi == nhom if nhom else len(doi) == 1, str(doi))
 check("TOI_UU=0 chạy đúng cấu hình v0", dataclasses.replace(S, toi_uu=False).ky_thuat.ma == "v0")
 
@@ -705,6 +705,163 @@ check("bước viết câu trả lời chỉ gọi lại 1 lần (AI treo thì d
 
 llm._client = _orig_client
 llm._reset_learned(); toi_uu.CACHE.clear()
+
+print("\n" + "=" * 70, "\nL. KHẢ NĂNG MỚI Ở v7\n" + "=" * 70)
+import os                                             # noqa: E402
+
+from app import chi_tiet, doc_luat, goi_y, pipeline, xa_giao  # noqa: E402
+from app.phien_ban import MAC_DINH                    # noqa: E402
+from app.pipeline import MSG_NOI_BAN, ghi_nguon_v7, gia_la  # noqa: E402
+from app.search import NHU_CAU, fmt_gia               # noqa: E402
+
+check("bản mặc định là v7, v0-v6 không bật khả năng mới", MAC_DINH == "v7" and [k.mo_rong for k in ds] == [False] * 7 + [True])
+_c = connect(S.db_path); hang_db = list_brands(_c); _c.close()
+
+
+def chay7(**raw):                                     # như chay() nhưng bật khả năng mới
+    c = connect(S.db_path)
+    try:
+        it = normalize_intent({"intent": "search", **raw}, hang_db, True)
+        return run_intent(c, it)
+    finally:
+        c.close()
+
+
+def noi(cac_cau, st=S, ai=None):                      # trò chuyện nhiều lượt; ai = các câu trả lời giả của Gemini
+    if ai is not None:
+        llm._reset_learned(); toi_uu.CACHE.clear()
+        llm._client, noi.goi = fake_client(ai)
+    ls, ra = [], []
+    for q in cac_cau:
+        r = handle_chat(q, ls, st)
+        ls += [{"role": "user", "content": q}, {"role": "assistant", "content": r["reply"], "ghi_nho": r["ghi_nho"], "trang_thai": r["trang_thai"]}]
+        ra.append(r)
+    return ra
+
+
+J = lambda **k: Resp(json.dumps({**{x: ([] if t.get("type") == "array" else None) for x, t in llm.INTENT_SCHEMA_V3["properties"].items()}, "intent": "search", **k}))
+
+# --- xã giao: không gọi AI, không bao giờ lỗi vì hết hạn mức
+llm._client, calls = fake_client([])
+kq = [handle_chat(q, [], S_RAG)["intent"] for q in ("Xin chào shop", "cảm ơn bạn nhé", "Bạn làm được những gì?", "bạn là ai", "ok", "tạm biệt")]
+check("xã giao: trả lời ngay, 0 lần gọi AI", kq == ["xa_giao"] * 6 and not calls, str(kq))
+check("câu có việc thật thì không bị coi là xã giao", not any(map(xa_giao.loai, (
+    "chào shop, tư vấn laptop 20 triệu", "cảm ơn, thế còn Dell thì sao", "ok lấy máy Dell", "RAM làm được gì", "bạn là ai mà bán laptop 20 triệu", "hi hữu"))))
+
+# --- đọc nhanh: chỉ bỏ qua AI khi hiểu mọi chữ
+check("đọc nhanh: câu đơn giản", doc_luat.doc_nhanh("lap hp duoi 15tr ram 16", hang_db) == {"intent": "search", "gia_max": 15_000_000, "ram_min": 16, "hang": ["HP"]})
+check("đọc nhanh: còn chữ chưa hiểu thì để AI đọc", not any(doc_luat.doc_nhanh(q, hang_db) for q in (
+    "laptop Dell không quá nặng dưới 20 triệu", "laptop 20 triệu trừ HP", "RAM 16GB là gì", "laptop dưới 15 triệu pin trâu", "mình muốn mua laptop", "so sánh Dell với HP dưới 20 triệu")))
+
+# --- AI lỗi ở bước phân tích
+r = noi(["Laptop chơi game nào ổn áp dưới 25 triệu thế"], S_RAG, [Err(500, "x"), Err(500, "x"), Resp("CÂU AI")])[0]
+check("AI lỗi khi phân tích -> bộ quy tắc đọc thay, khách vẫn có máy", r["results"] and all(x["gia_vnd"] <= 25e6 and x["card_roi"] == "Có" for x in r["results"]))
+r = handle_chat("Laptop chơi game nào ổn áp dưới 25 triệu thế", [], S_RAG)
+check("câu dùng bộ quy tắc dự phòng không bị lưu vào bộ nhớ đệm", not r["su_dung"]["tu_bo_nho_dem"])
+try:
+    noi(["ơ kìa abc xyz"], S_RAG, [Err(500, "x")] * 4)
+    check("AI lỗi mà quy tắc cũng không hiểu -> báo lỗi thật", False)
+except LLMError:
+    check("AI lỗi mà quy tắc cũng không hiểu -> báo lỗi thật", True)
+
+# --- sửa các câu v6 trả lời sai
+check("SSD 2TB: AI ghi 2048 vẫn tìm đúng bản 2TB", {x["o_cung"] for x in chay7(model_keywords=["MSI Thin A15"], ssd_min_gb=2048).rows} == {"SSD 2TB"})
+r = chay7(model_keywords=[UX], gpu_keyword="RTX 5060")
+check("khách nói sai về máy có thật -> đưa máy thật và nói rõ chỗ sai", len(r.rows) == 3 and "Không bản nào" in r.notes[0] and "Intel Arc" in r.notes[0], str(r.notes))
+check("mục CSDL có thật thì không báo 'chưa có thông tin'", normalize_intent({"intent": "search", "unsupported": ["ngày ghi nhận giá", "cổng HDMI", "màu sắc"]}, hang_db, True).unsupported == ["màu sắc"])
+may = [{"id": 1, "ten_model": "Lenovo Yoga Slim 7", "gia_hien_thi": "14.190.000đ"}, {"id": 2, "ten_model": "Lenovo Yoga Slim 7", "gia_hien_thi": "15.490.000đ"},
+       {"id": 3, "ten_model": "Lenovo Yoga Slim 7x", "gia_hien_thi": "20.000.000đ"}]
+check("nguồn: nhận tên viết gọn, đúng bản được nêu giá, không nhầm Slim 7 với Slim 7x", ghi_nguon_v7(may, "Yoga Slim 7 giá 15.490.000đ") == ["LT2"])
+
+# --- tìm kiếm mới
+r = chay7(hang_loai_tru=["HP", "dell"], gia_max=15_000_000)
+check("loại trừ hãng", r.rows and not {"HP", "Dell"} & {x["hang"] for x in r.rows})
+r = chay7(intent="stats", hang=["Dell"])
+tb = db.execute("SELECT COUNT(*), MIN(gia_vnd), AVG(gia_vnd) FROM laptop l JOIN hang h ON h.id=l.hang_id WHERE h.ten_hang='Dell'").fetchone()
+check("giá trung bình của một hãng tính đúng từ CSDL", r.rows[0]["so_mau"] == tb[0] and r.rows[0]["gia_thap_nhat"] == fmt_gia(tb[1])
+      and abs(int(re.sub(r"\D", "", r.rows[0]["gia_trung_binh"])) - tb[2]) <= 5000, str(r.rows))
+r = chay7(model_keywords=["Lenovo LOQ 15ARP10E"], tuong_tu="re_hon")
+check("máy tương tự rẻ hơn: có card rời như máy gốc, rẻ hơn, không lặp máy gốc", r.rows and all(x["card_roi"] == "Có" and x["gia_vnd"] < 29_990_000
+      and x["ten_model"] != "Lenovo LOQ 15ARP10E" for x in r.rows) and not any("ngân sách" in x.get("ly_do", "") for x in r.rows))
+r = chay7(so_luong_mua=5, tong_ngan_sach=75_000_000, use_case="van_phong")
+check("mua 5 máy tổng 75 triệu: code chia và nhân", r.rows and all(x["gia_vnd"] <= 15e6 and x["tien_mua_5_may"] == fmt_gia(5 * x["gia_vnd"]) for x in r.rows))
+r = chay7(tan_so_quet_min=144, cong=["HDMI"], nang_cap_ram=True)
+check("lọc theo tần số quét, cổng, khe RAM và nói rõ chỉ một phần máy có dữ liệu", r.rows and any("mới có dữ liệu cho" in n for n in r.notes))
+r = chay7(model_keywords=["thinkpat x1 cacbon"])
+check("gõ sai tên máy -> đoán đúng và nói rõ là đoán", r.rows and "X1 Carbon" in r.rows[0]["ten_model"] and any("hiểu là" in n for n in r.notes))
+check("tên máy không có thật -> vẫn báo không có", not chay7(model_keywords=["Razer Blade 16"]).rows)
+r = chay7(gia_max=10_000_000, can_nang_max=1.0, tam_nen="OLED")
+check("không có máy nào -> chỉ ra nên nới điều kiện nào", not r.rows and r.noi, str(r.noi))
+for uc in NHU_CAU:
+    r = chay7(use_case=uc, gia_max=30_000_000)
+    check(f"nhu cầu '{NHU_CAU[uc]['ten']}': có máy, có lý do, không lặp mẫu, không phải máy cầm tay", r.rows and r.rows[0].get("ly_do")
+          and len({x["ten_model"] for x in r.rows}) == len(r.rows) and not any(x["ten_model"] == "MSI Claw" for x in r.rows))
+r = chay7(use_case="gaming", gia_max=30_000_000)
+check("chơi game: máy đứng đầu có card hạng cao, không phải máy đắt nhất", re.search(r"RTX (?:50[6-9]|40[6-9]|30[78])0", r.rows[0]["gpu"]), r.rows[0]["gpu"])
+xau = "x' OR 1=1 --"
+r = chay7(hang_loai_tru=[xau], cong=[xau], tam_nen=xau, man_net=xau, sort_by=xau, tuong_tu=xau)
+check("trường mới không nhận giá trị lạ (chống chèn SQL)", r.total == dem("1=1"), str(r.total))
+
+# --- thông số thêm
+r = noi(["Lenovo LOQ 15ARP10E có cổng HDMI không, màn hình bao nhiêu Hz?", "Acer TravelMate P6 14 AI có mấy cổng?"])
+check("hỏi cổng, Hz: trả lời từ bảng thông số thêm", "HDMI" in r[0]["reply"] and "144" in r[0]["reply"])
+check("máy chưa có thông số thêm -> nói chưa có dữ liệu, không gợi ý hỏi cổng", "chưa có dữ liệu" in r[1]["reply"] and not any("cổng" in q for q in r[1]["goi_y"]))
+cot_them = {x[1] for x in db.execute("PRAGMA table_info(thong_so_them)")}
+check("bảng thông số thêm khớp các cột code cần, mã máy đều có thật", {c for v, _ in chi_tiet.NHOM.values() for c in v} <= cot_them
+      and db.execute("SELECT COUNT(*) FROM thong_so_them t LEFT JOIN laptop l ON l.id=t.laptop_id WHERE l.id IS NULL").fetchone()[0] == 0)
+
+# --- câu nối tiếp khi không có AI
+r = noi(["laptop lập trình dưới 20 triệu", "máy thứ hai giá bao nhiêu", "so sánh 2 máy đầu", "rẻ hơn nữa được không", "còn Dell thì sao"])
+t0 = [x["ten_model"] for x in r[0]["results"]]
+check("'máy thứ hai' đúng máy thứ hai trong danh sách", {x["ten_model"] for x in r[1]["results"]} == {t0[1]})
+check("'2 máy đầu' đúng hai máy đầu danh sách", {x["ten_model"] for x in r[2]["results"]} == set(t0[:2]))
+check("'rẻ hơn nữa' giữ nhu cầu cũ, hạ giá", r[3]["results"] and all(x["gia_vnd"] <= 16e6 and x["ram_gb"] >= 16 for x in r[3]["results"]))
+check("'còn Dell thì sao' đổi hãng, giữ điều kiện cũ", r[4]["results"] and all(x["hang"] == "Dell" and x["gia_vnd"] <= 16e6 for x in r[4]["results"]))
+
+r = ask("Mua một MacBook Neo 13 và một Acer Gaming Aspire 7 A715-59G thì hết bao nhiêu tiền?")
+check("hai tên máy nối bằng 'và' -> tính tổng, chữ Gaming trong tên không thành nhu cầu", r["intent"] == "compare" and "41.780.000đ" in r["reply"] and "chơi game" not in r["reply"])
+check("hỏi giá năm sau -> nói rõ không dự đoán", "không dự đoán được" in ask("Dự đoán giá ASUS Zenbook 14 UX3405CA năm sau")["reply"])
+gia_lech = []
+_rp = pipeline.render_plain
+pipeline.render_plain = lambda p: (gia_lech.extend(gia_la(_rp(p), p, "")), _rp(p))[1]
+for c in json.loads((Path(_config.PROJECT_DIR) / "danh_gia" / "testset_v1.json").read_text(encoding="utf-8"))["cau"]:
+    ask(c["cau_hoi"])
+pipeline.render_plain = _rp
+check("bộ kiểm giá không báo nhầm câu dựng sẵn của 30 câu kiểm thử", not gia_lech, str(gia_lech))
+
+# --- luồng có AI (giả lập)
+r = noi(["RAM 8GB đủ không, gợi ý máy 16GB dưới 15 triệu"], S_RAG, [J(ram_min=16, gia_max=15_000_000, cau_hoi_kien_thuc="RAM 8GB có đủ dùng không?"), Resp("CÂU AI")])[0]
+gui = noi.goi[1]["messages"][1]["content"]
+check("vừa hỏi kiến thức vừa tìm máy: gửi cả tài liệu, ghi cả hai loại nguồn", "kien_thuc" in gui and "KT01-2" in r["reply"] and "LT" in r["reply"] and r["tai_lieu"], r["reply"])
+r = noi(["máy Dell nào ổn dưới 20 triệu nhỉ"], S_RAG, [J(hang=["Dell"], gia_max=20_000_000), Resp("Nên mua Dell X giá 12.345.678đ")])[0]
+check("AI viết giá không có trong dữ liệu -> bỏ câu đó, dùng câu dựng sẵn", "12.345.678" not in r["reply"] and r["results"])
+check("kiểm giá: số khách nói và số trong dữ liệu không bị báo nhầm", gia_la("Dưới 20.000.000đ có máy 9.090.000đ, dư 10.910.000đ", {"a": "9.090.000đ", "b": "dư 10.910.000đ"}, "dưới 20 triệu") == [])
+r = noi(["Mua MacBook Neo 13 ở đâu?"], S_RAG, [J(model_keywords=["MacBook Neo 13"]), Resp("CÂU AI")])[0]
+gui = noi.goi[1]["messages"][1]["content"]
+check("hỏi mua ở đâu: gửi AI link và lời nhắc hệ thống không bán hàng", "cellphones.com.vn" in gui and MSG_NOI_BAN[:30] in gui)
+r = noi(["SSD là gì?", "thế loại nào bền hơn?"], S_RAG, [J(intent="knowledge", cau_hoi_kien_thuc="SSD là gì?"), Resp("A"),
+                                                          J(intent="knowledge", cau_hoi_kien_thuc="SSD hay HDD bền hơn?"), Resp("B")])
+check("câu kiến thức nối tiếp: tìm bằng câu viết lại đủ nghĩa", r[1]["tai_lieu"] and r[1]["tai_lieu"][0]["id"].startswith("KT05"), str(r[1]["tai_lieu"]))
+llm._client = _orig_client
+llm._reset_learned(); toi_uu.CACHE.clear()
+
+# --- gợi ý câu tiếp theo và kho kiến thức
+check("câu gợi ý về kiến thức đều có trong kho", not goi_y.kiem_tra(), str(goi_y.kiem_tra()))
+hoi_lai = [q for c in ("laptop chơi game dưới 25 triệu", "Lenovo LOQ 15ARP10E giá bao nhiêu", "OLED khác gì IPS?", "Giá trung bình laptop Dell") for q in ask(c)["goi_y"]]
+check(f"bấm thử {len(set(hoi_lai))} câu gợi ý đều có câu trả lời", all(noi(["laptop chơi game dưới 25 triệu", q])[1]["intent"] not in ("no_result", "out_of_scope", "clarify", "invalid")
+      for q in set(hoi_lai)), str(hoi_lai))
+from tools.danh_gia_rag import DATA as DE_CU, DATA_MOI  # noqa: E402
+goc_, rong_, moi_ = evaluate(DE_CU, False), evaluate(DE_CU, True), evaluate(DATA_MOI, True)
+check("thêm tài liệu không làm kém 30 câu cũ", rong_["hit1"] >= goc_["hit1"] and rong_["hit3"] >= goc_["hit3"] and rong_["tu_choi"] >= goc_["tu_choi"])
+check("câu hỏi về tài liệu mới: đúng đoạn trong 3 đoạn đầu >= 90%", moi_["hit3"] / moi_["n"] >= .9, str(moi_["sai"]))
+
+import them_thong_so as tts                            # noqa: E402
+with tempfile.TemporaryDirectory() as tmp:             # chạy lại trên bản sao: bảng cũ không được đổi một chữ nào
+    shutil.copy2(DATA / "laptop.db", Path(tmp) / "x.db")
+    doc = lambda: [sqlite3.connect(Path(tmp) / "x.db").execute(f"SELECT * FROM {b} ORDER BY id").fetchall() for b in ("laptop", "hang")]
+    truoc = doc()
+    c = sqlite3.connect(Path(tmp) / "x.db"); n1 = c.execute("SELECT COUNT(*) FROM thong_so_them").fetchone()[0]; c.close()
+    check("bảng thông số thêm có 200 máy, bảng laptop và hãng giữ nguyên", n1 == 200 and doc() == truoc and hasattr(tts, "main"))
 
 print(f"\nKẾT QUẢ: {passed} đạt, {failed} lỗi")
 sys.exit(1 if failed else 0)

@@ -1,7 +1,7 @@
-"""Chạy 30 câu kiểm thử trên các phiên bản v0 -> v6 bằng AI THẬT và ghi danh_gia/log.csv.
+"""Chạy 30 câu kiểm thử trên các phiên bản v0 -> v7 bằng AI THẬT và ghi danh_gia/log.csv.
 
 Chạy (trong thư mục backend, đã điền GEMINI_API_KEY vào .env):
-    python -m tools.chay_danh_gia                    # đủ 7 phiên bản, mỗi phiên bản 3 lần
+    python -m tools.chay_danh_gia                    # đủ 8 phiên bản, mỗi phiên bản 3 lần
     python -m tools.chay_danh_gia --phien-ban v0 v1  # chỉ vài phiên bản
     python -m tools.chay_danh_gia --lan 1            # mỗi phiên bản 1 lần (đủ để chấm điểm trước)
     python -m tools.chay_danh_gia --thu              # chạy thử không cần key, ghi vào danh_gia/thu_nghiem/

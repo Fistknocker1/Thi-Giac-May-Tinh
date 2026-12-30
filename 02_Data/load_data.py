@@ -15,6 +15,7 @@ from pathlib import Path
 import pandas as pd
 
 from them_du_lieu import them
+from them_thong_so import nap as nap_thong_so
 
 sys.stdout.reconfigure(encoding="utf-8")  # để in tiếng Việt không bị lỗi trên Windows
 
@@ -156,8 +157,10 @@ def main():
     con = sqlite3.connect(DB_PATH)
     con.execute("PRAGMA foreign_keys = ON")
     n_them, _ = them(con)
+    n_thong_so, _ = nap_thong_so(con)
     con.close()
     print(f" - Máy bổ sung: {n_them} dòng (tổng cộng {n_db + n_them})")
+    print(f" - Thông số thêm (cổng, pin, tần số quét...): {n_thong_so} máy")
     if NGAY_THU_THAP is None:
         print("\nNHẮC: chưa điền NGAY_THU_THAP trong load_data.py. "
               "Hãy điền rồi chạy lại.")

@@ -1,4 +1,4 @@
-# Đo hiệu quả các phiên bản v0 -> v6
+# Đo hiệu quả các phiên bản v0 -> v7
 
 Mọi lệnh chạy trong thư mục `backend`. Chỉ bước 2 gọi AI thật.
 
@@ -11,6 +11,7 @@ Mọi lệnh chạy trong thư mục `backend`. Chỉ bước 2 gọi AI thật.
 | v4 | Rút gọn dữ liệu máy gửi cho AI |
 | v5 | Lịch sử: toàn bộ -> 3 lượt gần nhất |
 | v6 | Lịch sử: 3 lượt -> ghi nhớ mỗi lượt một dòng do code viết |
+| v7 | Bật các khả năng tư vấn mới (công tắc `mo_rong`), prompt dài hơn v6. Đây là bản trang web dùng mặc định |
 
 Lý do của từng thay đổi ghi trong `backend/app/phien_ban.py`.
 
@@ -39,9 +40,9 @@ pip install -r requirements.txt -r requirements-danhgia.txt
 python -m tools.chay_danh_gia
 ```
 
-- Tổng cộng 7 phiên bản x 30 câu x 3 lần = 630 lượt hỏi, khoảng 1.260 lần gọi AI. Riêng thời gian nghỉ giữa các câu đã là 84 phút.
+- Tổng cộng 8 phiên bản x 30 câu x 3 lần = 720 lượt hỏi, tối đa khoảng 1.440 lần gọi AI. Riêng thời gian nghỉ giữa các câu đã là 96 phút.
 - Gói miễn phí giới hạn số lượt mỗi ngày nên có thể phải chạy nhiều ngày. Bị dừng thì chạy lại đúng lệnh đó, câu đã xong được bỏ qua.
-- Muốn có điểm sớm: thêm `--lan 1` (210 lượt hỏi). Sau đó chạy lại không có `--lan 1` để đủ 3 lần đo thời gian.
+- Muốn có điểm sớm: thêm `--lan 1` (240 lượt hỏi). Sau đó chạy lại không có `--lan 1` để đủ 3 lần đo thời gian.
 - Chạy xong có file `log.csv`. Không sửa tay file này.
 
 ## Bước 3. Hai người chấm độc lập

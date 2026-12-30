@@ -1,4 +1,5 @@
 """Các phiên bản v0 -> v6 dùng để đo hiệu quả tối ưu. MỖI PHIÊN BẢN CHỈ ĐỔI MỘT YẾU TỐ so với bản liền trước.
+v7 không phải bước giảm token: nó mở rộng khả năng tư vấn (prompt dài hơn), bật tất cả bằng một công tắc `mo_rong`.
 
 Chọn phiên bản cho trang web bằng PHIEN_BAN trong backend/.env. Công cụ đo (tools/chay_danh_gia.py) chạy tất cả.
 """
@@ -12,13 +13,14 @@ class KyThuat:
     ma: str
     thay_doi: str                 # một câu: phiên bản này đổi gì
     ly_do: str                    # vì sao kỳ vọng nó có ích
-    prompt: str = "v1"            # v1 = prompt dài, v2 = prompt rút gọn (thư mục prompts/)
+    prompt: str = "v1"            # v1 = prompt dài, v2 = prompt rút gọn, v3 = v2 + các khả năng mới (thư mục prompts/)
     max_ra_may: int = 700         # giới hạn token câu trả lời về máy
     max_ra_kien_thuc: int = 500   # giới hạn token câu trả lời kiến thức
     doan: str | int = 800         # "muc" = cắt theo mục ##; số = cắt theo số token
     top_k: int = 8                # số đoạn kiến thức đưa vào prompt
     nguong: bool = False          # bỏ đoạn kém liên quan
     gon_du_lieu: bool = False     # chỉ gửi AI các máy và các trường cần dùng
+    mo_rong: bool = False         # v7: xếp hạng theo nhu cầu, thông số thêm, máy tương tự, xã giao, dự phòng khi AI lỗi...
     lich_su: str = "day_du"       # day_du | cua_so (3 lượt gần nhất) | ghi_nho (mỗi lượt cũ thành 1 dòng do code viết)
 
 
@@ -38,5 +40,9 @@ _v5 = replace(_v4, ma="v5", lich_su="cua_so", thay_doi="Lịch sử: gửi toàn
 _v6 = replace(_v5, ma="v6", lich_su="ghi_nho", thay_doi="Lịch sử: 3 lượt gần nhất -> ghi nhớ mỗi lượt một dòng do code viết",
               ly_do="Giữ được điều kiện và số liệu của các lượt đầu mà không cần gọi thêm AI để tóm tắt")
 
-PHIEN_BAN = {k.ma: k for k in (_v0, _v1, _v2, _v3, _v4, _v5, _v6)}
-MAC_DINH = "v6"
+_v7 = replace(_v6, ma="v7", prompt="v3", mo_rong=True, max_ra_may=450,
+              thay_doi="Mở rộng khả năng tư vấn: xếp hạng theo nhu cầu, thông số thêm, máy tương tự, sửa điều khách nói sai, dự phòng khi AI lỗi",
+              ly_do="Sửa các câu v6 trả lời sai và trả lời được nhiều kiểu câu hơn; đổi lại prompt dài hơn v6")
+
+PHIEN_BAN = {k.ma: k for k in (_v0, _v1, _v2, _v3, _v4, _v5, _v6, _v7)}
+MAC_DINH = "v7"

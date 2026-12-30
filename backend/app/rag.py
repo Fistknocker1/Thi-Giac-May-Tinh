@@ -83,12 +83,15 @@ def _cat_theo_token(text: str, so_token: int) -> list[str]:
     return out + [" ".join(cur)] if cur else out
 
 
-def load_chunks(kb_dir: Path = KB_DIR, doan: str | int = "muc") -> list[Chunk]:
+def load_chunks(kb_dir: Path = KB_DIR, doan: str | int = "muc", mo_rong: bool = True) -> list[Chunk]:
     """doan="muc": cắt theo tiêu đề '## ', mỗi mục là một đoạn trọn ý, có nguồn rõ ràng để trích dẫn.
-    doan=800: cắt theo số token (bản gốc v0); tài liệu ngắn hơn 800 token thì cả tài liệu là một đoạn."""
+    doan=800: cắt theo số token (bản gốc v0); tài liệu ngắn hơn 800 token thì cả tài liệu là một đoạn.
+    mo_rong=False: chỉ dùng 9 tài liệu đầu (KT01-KT09), đúng kho lúc đo v0-v6."""
     out = []
     for path in sorted(Path(kb_dir).glob("*.md")):
         meta, text = read_doc(path)
+        if not mo_rong and meta["id"] > "KT09":
+            continue
         m = re.search(r"^# (.+)$", text, flags=re.M)
         title = m[1].strip() if m else path.stem
         parts = re.split(r"^## ", text, flags=re.M)[1:]
@@ -132,10 +135,10 @@ class Index:
 
 
 @lru_cache(maxsize=4)
-def get_index(doan: str | int = "muc") -> Index:
-    return Index(load_chunks(doan=doan))
+def get_index(doan: str | int = "muc", mo_rong: bool = True) -> Index:
+    return Index(load_chunks(doan=doan, mo_rong=mo_rong))
 
 
-def search(question: str, k: int = TOP_K, doan: str | int = "muc", nguong: bool = True) -> list[Hit]:
+def search(question: str, k: int = TOP_K, doan: str | int = "muc", nguong: bool = True, mo_rong: bool = True) -> list[Hit]:
     """Không có đoạn nào đủ khớp thì trả về rỗng ở MỌI phiên bản: chặn câu ngoài kho là quy tắc an toàn, không phải tối ưu."""
-    return get_index(doan).search(question, k, nguong)
+    return get_index(doan, mo_rong).search(question, k, nguong)

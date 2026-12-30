@@ -1,0 +1,76 @@
+{
+ "co_trong_kho": [
+  {
+   "hoi": "laptop thay được CPU không?",
+   "muc": "nâng cấp được những bộ phận nào"
+  },
+  {
+   "hoi": "sao biết máy còn khe ram để cắm thêm",
+   "muc": "gắn thêm RAM được không"
+  },
+  {
+   "hoi": "mua thêm ram thì cần chú ý gì",
+   "muc": "Trước khi nâng cấp"
+  },
+  {
+   "hoi": "thunderbolt khác usb-c chỗ nào",
+   "muc": "USB-C và Thunderbolt"
+  },
+  {
+   "hoi": "nối laptop với màn hình ngoài bằng cổng gì",
+   "muc": "màn hình ngoài"
+  },
+  {
+   "hoi": "có sạc bằng type c được không",
+   "muc": "Sạc laptop bằng cổng USB-C"
+  },
+  {
+   "hoi": "lau màn hình laptop bằng gì",
+   "muc": "Vệ sinh màn hình"
+  },
+  {
+   "hoi": "bao lâu thì vệ sinh bàn phím một lần",
+   "muc": "Bao lâu nên vệ sinh"
+  },
+  {
+   "hoi": "lỡ làm đổ nước vào laptop thì sao",
+   "muc": "đổ nước"
+  },
+  {
+   "hoi": "sinh viên kiến trúc dùng revit cần ram bao nhiêu",
+   "muc": "chạy Revit"
+  },
+  {
+   "hoi": "không có card nvidia có chạy được pytorch không",
+   "muc": "Không có card NVIDIA"
+  },
+  {
+   "hoi": "màn hình 300 nit có đủ sáng không",
+   "muc": "bao nhiêu nit"
+  },
+  {
+   "hoi": "100% srgb là gì",
+   "muc": "sRGB, DCI-P3"
+  },
+  {
+   "hoi": "màn hình 45% ntsc có tệ không",
+   "muc": "sRGB, DCI-P3"
+  },
+  {
+   "hoi": "thời gian phản hồi 3ms nghĩa là gì",
+   "muc": "Thời gian phản hồi"
+  },
+  {
+   "hoi": "máy chạy ì ạch, chậm quá phải làm sao",
+   "muc": "chạy chậm"
+  }
+ ],
+ "khong_co_trong_kho": [
+  "cách nối mạng LAN cho văn phòng",
+  "máy giặt chạy chậm phải làm sao",
+  "đổ nước mắm vào cơm tấm",
+  "cách vệ sinh máy lạnh",
+  "card màn hình nào đào coin tốt",
+  "thuê xe máy ở Đà Lạt"
+ ]
+}

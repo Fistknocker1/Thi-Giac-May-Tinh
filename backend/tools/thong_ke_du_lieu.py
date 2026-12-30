@@ -57,6 +57,9 @@ def main() -> None:
     cau = json.loads(DE.read_text(encoding="utf-8"))["cau"]
     loi, co = kiem_tra(), sum(c["co_trong_du_lieu"] for c in cau)
     muc = Counter(c.id.split("-")[0] for c in chunks)
+    theo_topic: dict = {}
+    for m, _ in docs:
+        theo_topic.setdefault(m["topic"], []).append(m["id"])
     md = ["# Thống kê dữ liệu", "", f"**Phạm vi:** {PHAM_VI}", "",
           "File này do `python -m tools.thong_ke_du_lieu` tạo, đừng sửa tay.", "", "| Mục | Số liệu |", "|---|---|",
           f"| Tài liệu kiến thức | {len(docs)} |", f"| Bản ghi laptop (mỗi máy một bản ghi) | {vn(len(may))} |",
@@ -66,8 +69,8 @@ def main() -> None:
           f"| Câu kiểm thử có đáp án trong dữ liệu | {co - (1 if loi else 0) * len(loi)}/{co} câu cần dữ liệu "
           f"({30 - co} câu còn lại cố ý hỏi điều không có để kiểm tra chatbot không bịa) |",
           f"| Máy có link nguồn riêng từng sản phẩm | {vn(nguon_rieng)}/{vn(len(may))} |", "",
-          f"## {len(docs) + len(chu_de)} chủ đề con", "", "| Chủ đề | Số tài liệu hoặc bản ghi | Số chunk |", "|---|---|---|",
-          *(f"| {m['topic']} ({m['id']}) | 1 | {muc[m['id']]} |" for m, _ in docs),
+          f"## {len(theo_topic) + len(chu_de)} chủ đề con", "", "| Chủ đề | Số tài liệu hoặc bản ghi | Số chunk |", "|---|---|---|",
+          *(f"| {t} ({', '.join(ma)}) | {len(ma)} | {sum(muc[i] for i in ma)} |" for t, ma in theo_topic.items()),
           *(f"| {k} | {vn(v)} | truy vấn SQL, không cắt chunk |" for k, v in chu_de.most_common())]
     (CLEAN / "THONG_KE.md").write_text("\n".join(md) + "\n", encoding="utf-8")
     con.close()
