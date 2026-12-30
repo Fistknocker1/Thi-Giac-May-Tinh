@@ -829,6 +829,9 @@ for c in json.loads((Path(_config.PROJECT_DIR) / "danh_gia" / "testset_v1.json")
 pipeline.render_plain = _rp
 check("bộ kiểm giá không báo nhầm câu dựng sẵn của 30 câu kiểm thử", not gia_lech, str(gia_lech))
 
+r = ask("So sánh MacBook Neo 13 với ASUS Zenbook 14 UX3405CA, học lập trình thì nên mua máy nào?")
+check("so sánh: MacBook Neo 13 có bản SSD 512GB nên chỉ nói bản rẻ nhất thiếu SSD", "cả 2 bản: RAM dưới 16GB; riêng bản rẻ nhất còn: SSD dưới 512GB" in r["reply"], r["reply"])
+
 # --- luồng có AI (giả lập)
 r = noi(["RAM 8GB đủ không, gợi ý máy 16GB dưới 15 triệu"], S_RAG, [J(ram_min=16, gia_max=15_000_000, cau_hoi_kien_thuc="RAM 8GB có đủ dùng không?"), Resp("CÂU AI")])[0]
 gui = noi.goi[1]["messages"][1]["content"]

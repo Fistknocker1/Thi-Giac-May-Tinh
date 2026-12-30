@@ -957,13 +957,23 @@ def _so_sanh_them(con, it: Intent, res: SearchResult, re_nhat: list[dict]) -> No
             dat.append(r["yeu_cau"])
             res.tinh_san.append(f"{r['yeu_cau']} đạt mức nên có cho {NHU_CAU[it.use_case]['ten']} từ bản giá {fmt_gia(m['gia_vnd'])}")
         else:
-            co = con.execute(f"SELECT {', '.join(d.sql for d in muc) or '1'} {FROM_JOIN} WHERE l.id = ?", (r["id"],)).fetchone()
-            res.tinh_san.append(f"{r['yeu_cau']} chưa đạt mức nên có cho {NHU_CAU[it.use_case]['ten']}: "
-                                + ", ".join(d.thieu for d, x in zip(muc, co) if not x))
+            res.tinh_san.append(f"{r['yeu_cau']} chưa đạt mức nên có cho {NHU_CAU[it.use_case]['ten']}: {_diem_thieu(con, r['id'], muc, c, cp)}")
     trong = cham_diem.TRONG_SO[it.use_case]
     chon = max(dat or ts, key=lambda k: sum(w * ts[k][p] for p, w in trong.items()))
     res.tinh_san.append(f"Hợp hơn cho {NHU_CAU[it.use_case]['ten']} theo quy tắc của hệ thống: {chon}"
                         + ("" if dat else " (dù chưa máy nào đạt đủ mức nên có)"))
+
+
+def _diem_thieu(con, id_re_nhat: int, muc: list, dk_model: str, params: list) -> str:
+    """Nói rõ điểm nào MỌI bản đều thiếu, điểm nào chỉ bản rẻ nhất thiếu, để AI không gán thiếu sót của một bản cho cả dòng máy."""
+    cot = ", ".join(d.sql for d in muc)
+    ban = {r[0]: r[1:] for r in map(tuple, con.execute(f"SELECT l.id, {cot} {FROM_JOIN} WHERE {dk_model}", params))}
+    if len(ban) == 1:
+        return ", ".join(d.thieu if x is not None else f"chưa có dữ liệu về {d.mo_ta}" for d, x in zip(muc, ban[id_re_nhat]) if not x)
+    chung = [d.thieu for i, d in enumerate(muc) if all(x[i] == 0 for x in ban.values())]
+    rieng = [d.thieu for d, x in zip(muc, ban[id_re_nhat]) if x == 0 and d.thieu not in chung]
+    y = [f"cả {len(ban)} bản: {', '.join(chung)}" if chung else "không bản nào đạt đủ mọi mức cùng lúc"]
+    return "; ".join(y + ([f"riêng bản rẻ nhất còn: {', '.join(rieng)}"] if rieng else []))
 
 
 def _so(x: float) -> str:
