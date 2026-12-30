@@ -18,6 +18,7 @@ Trường:
 - model_keywords: tên máy đúng như khách viết, không kèm "laptop", CPU hay card.
 - gpu_keyword: "card 5060" = "RTX 5060"; nhiều card nối " hoặc ". Chỉ nói "card rời" = gpu_roi.
 - cpu_keyword: "i7-13620H", "Ryzen 7", "Ultra 5". "14 inch" = inch_min và inch_max 14.
+- Chỉ điền ram_min, ssd_min_gb, gpu_roi, can_nang_max khi KHÁCH nói; không tự suy từ nhu cầu. "giảm RAM còn 8GB" = ram_min 8.
 - use_case: lap_trinh (code, máy ảo), gaming, do_hoa, van_phong (học tập), mong_nhe.
 - may_khac = true khi khách muốn máy KHÁC các máy đã giới thiệu ("mẫu khác", "còn máy nào nữa", "không ưng mấy máy này"): intent search, giữ điều kiện cũ, model_keywords []. Hỏi bản khác của đúng một máy thì để null.
 - "rẻ nhất" = sort_by gia, asc, limit 3; "nhẹ nhất" = can_nang, asc, limit 3. limit chỉ điền khi khách nêu số lượng hoặc hỏi "nhất".

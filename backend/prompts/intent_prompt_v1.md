@@ -35,6 +35,8 @@ Thời lượng pin, bảo hành, màu sắc, cổng kết nối, bàn phím, lo
 - `inch_min`/`inch_max`: "14 inch" = cả hai bằng 14.
 - `use_case`: lập trình/code/máy ảo = `lap_trinh`; chơi game = `gaming`; thiết kế/đồ họa/dựng video = `do_hoa`;
   học tập/văn phòng = `van_phong`; mỏng nhẹ/mang đi nhiều = `mong_nhe`. Chọn 1 giá trị hoặc null.
+- `ram_min`, `ssd_min_gb`, `gpu_roi`, `can_nang_max`: chỉ điền khi KHÁCH nói ra, không tự suy từ nhu cầu
+  (khách nói "chơi game" thì KHÔNG tự thêm card rời hay RAM 16GB). "Giảm RAM còn 8GB" = `ram_min` 8.
 - `sort_by`/`sort_dir`: "nhẹ nhất" = can_nang + asc; "rẻ nhất" = gia + asc; "đắt nhất" = gia + desc;
   "nhiều RAM nhất" = ram + desc. Khi khách hỏi "nhất", đặt `limit` = 3.
 - `limit`: số máy cần hiển thị (1-10). Chỉ điền khi khách nói rõ số lượng hoặc hỏi "nhất". Còn lại để null

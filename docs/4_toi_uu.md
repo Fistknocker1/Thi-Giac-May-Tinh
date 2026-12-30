@@ -23,11 +23,11 @@ Cùng bộ câu hỏi, cùng cách đếm, trung bình cho một câu (ước t�
 
 | Loại câu hỏi | Lượt gọi AI | Token vào | Chi phí | Giảm tổng token |
 |---|---|---|---|---|
-| Câu mới, tự gõ | 2 -> 2 | 4.179 -> 2.126 | 43,35đ -> 30,00đ | 45% |
-| Câu nối tiếp (có lịch sử) | 2 -> 2 | 4.762 -> 2.326 | 46,96đ -> 31,13đ | 47% |
-| Bấm nút chọn nhanh | 2 -> 1 | 4.227 -> 1.349 | 46,08đ -> 20,87đ | 65% |
-| Hỏi kiến thức (RAG) | 2 -> 2 | 3.925 -> 1.255 | 45,57đ -> 28,22đ | 60% |
-| Hỏi lại câu đã hỏi | 2 -> 0 | 4.106 -> 0 | 46,17đ -> 0đ | 100% |
+| Câu mới, tự gõ | 2 -> 2 | 4.318 -> 2.218 | 44,25đ -> 30,60đ | 44% |
+| Câu nối tiếp (có lịch sử) | 2 -> 2 | 4.900 -> 2.418 | 47,86đ -> 31,73đ | 47% |
+| Bấm nút chọn nhanh | 2 -> 1 | 4.366 -> 1.388 | 46,98đ -> 21,13đ | 65% |
+| Hỏi kiến thức (RAG) | 2 -> 2 | 4.010 -> 1.308 | 46,12đ -> 28,56đ | 60% |
+| Hỏi lại câu đã hỏi | 2 -> 0 | 4.218 -> 0 | 46,90đ -> 0đ | 100% |
 
 "Trước" là bản v0, "sau" là bản v6 kèm lối tắt và bộ nhớ đệm. Bảng này là **ước tính và chưa có độ chính xác**, nên không dùng
 làm kết quả tối ưu trong báo cáo. Kết quả chính thức phải đo bằng 30 câu, xem [danh_gia/README.md](../danh_gia/README.md).

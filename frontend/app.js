@@ -143,7 +143,8 @@ function bestValue(rows, key, mode) {          // giá trị tốt nhất của 
 }
 function scopeText(data, shown) {              // dòng chú thích dưới bảng: đếm + nguồn + ngày
   const total = data.tong_so_phu_hop;
-  const count = total && total > shown ? `${shown} trong ${total} cấu hình phù hợp.` : `${shown} máy.`;
+  const muc = (data.results || []).some((r) => r.chua_dat) ? "gần với nhu cầu" : "phù hợp";
+  const count = total && total > shown ? `${shown} trong ${total} cấu hình ${muc}.` : `${shown} máy.`;
   const date = formatDate(data.ngay_thu_thap);
   const newest = formatDate(data.ngay_moi_nhat);
   const when = newest && newest !== date ? `từ ${date} đến ${newest}` : `ngày ${date}`;

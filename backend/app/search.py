@@ -13,20 +13,91 @@ from dataclasses import dataclass, field, replace
 
 INTENTS = {"search", "compare", "stats", "knowledge", "out_of_scope", "clarify", "recap"}   # knowledge: xem rag.py; recap: tóm tắt cuộc trò chuyện
 
-# Quy tắc gán nhãn "nhu cầu phù hợp" - dựa trên thông số để kiểm chứng được (theo proposal mục 7).
+# ------------------------------------------------------------------ QUY TẮC NHU CẦU
+# "Mức nên có" cho từng nhu cầu, dựa trên thông số để kiểm chứng được (theo proposal mục 7).
 # NHÓM NÊN TỰ ĐIỀU CHỈNH các ngưỡng này và giải thích được vì sao chọn.
+#
+# Quy tắc chỉ là GỢI Ý, không được cãi lời khách:
+#   * Khách nói rõ thông số nào (RAM 8GB, không cần card rời...) thì dùng đúng thông số đó, bỏ phần quy tắc tương ứng.
+#   * Có quá ít máy đủ mức thì lấy thêm máy gần đạt (các bậc sau), mỗi máy ghi rõ điểm chưa đạt.
+@dataclass(frozen=True)
+class DieuKien:
+    truong: str      # thông số được xét; khách tự nêu thông số này thì bỏ qua điều kiện
+    mo_ta: str
+    sql: str         # chuỗi cố định trong code, không bao giờ chứa chữ của người dùng
+    thieu: str       # nói với khách khi máy không đạt
+
+
+def _ram(n):
+    return DieuKien("ram", f"RAM từ {n}GB", f"l.ram_gb >= {n}", f"RAM dưới {n}GB")
+
+
+def _ssd(n):
+    return DieuKien("ssd", f"SSD từ {n}GB", f"l.ssd_gb >= {n}", f"SSD dưới {n}GB")
+
+
+def _nang(kg):
+    return DieuKien("can_nang", f"nặng không quá {str(kg).replace('.', ',')} kg", f"l.can_nang_kg <= {kg}",
+                    f"nặng hơn {str(kg).replace('.', ',')} kg")
+
+
+_CARD = DieuKien("card", "có card đồ họa rời", "l.gpu_roi = 1", "không có card đồ họa rời")
+_MAN_NET = DieuKien("man_net", "(màn hình độ phân giải ngang từ 2560px hoặc có card đồ họa rời)",
+                    "(l.x_res >= 2560 OR l.gpu_roi = 1)", "màn hình dưới 2560px và không có card đồ họa rời")
+_CPU_KHA = DieuKien("cpu", "CPU từ Core i5 hoặc Ryzen 5", "(" + " OR ".join(
+    f"l.cpu LIKE '%{x}%'" for x in ("i5-", "i7-", "i9-", "Core 5 ", "Core 7 ", "Core 9 ", "Ultra ", "Ryzen 5", "Ryzen 7", "Ryzen 9",
+                                    "Ryzen AI")) + ")", "CPU không thuộc nhóm từ Core i5 hoặc Ryzen 5 trở lên")
+_WINDOWS = DieuKien("he_dieu_hanh", "chạy Windows", "l.he_dieu_hanh = 'Windows'", "không chạy Windows")
+
+# bac[0] = mức nên có; các bậc sau = máy gần đạt, xếp dần xuống. bac_cuoi: điểm yếu cần nói thêm với máy ở bậc cuối
 USE_CASE_RULES = {
-    "lap_trinh": {"ten": "lập trình", "mo_ta": "RAM từ 16GB và SSD từ 512GB", "sql": "l.ram_gb >= 16 AND l.ssd_gb >= 512"},
-    "gaming": {"ten": "chơi game", "mo_ta": "có card đồ họa rời và RAM từ 16GB", "sql": "l.gpu_roi = 1 AND l.ram_gb >= 16"},
-    "do_hoa": {
-        "ten": "đồ họa, thiết kế",
-        "mo_ta": "RAM từ 16GB và (màn hình độ phân giải ngang từ 2560px hoặc có card đồ họa rời)",
-        "sql": "l.ram_gb >= 16 AND (l.x_res >= 2560 OR l.gpu_roi = 1)",
-    },
-    "van_phong": {"ten": "học tập, văn phòng", "mo_ta": "RAM từ 8GB và SSD từ 256GB", "sql": "l.ram_gb >= 8 AND l.ssd_gb >= 256"},
-    "mong_nhe": {"ten": "mỏng nhẹ, mang đi nhiều", "mo_ta": "nặng không quá 1,5 kg và RAM từ 8GB",
-                 "sql": "l.can_nang_kg IS NOT NULL AND l.can_nang_kg <= 1.5 AND l.ram_gb >= 8"},
+    "lap_trinh": {"ten": "lập trình", "bac": [[_ram(16), _ssd(512)], [_ram(16), _ssd(256)], [_ram(8), _ssd(256)], [_ram(8), _WINDOWS]]},
+    "gaming": {"ten": "chơi game", "bac": [[_CARD, _ram(16)], [_CARD, _ram(8)], [_CPU_KHA, _ram(16), _WINDOWS], [_CPU_KHA, _ram(8), _WINDOWS],
+                                         [_ram(8), _WINDOWS]], "bac_cuoi": _CPU_KHA.thieu,
+               "nhac": "Máy không có card rời hợp với game nhẹ; game nặng thì nên có card rời."},
+    "do_hoa": {"ten": "đồ họa, thiết kế", "bac": [[_ram(16), _MAN_NET], [_ram(8), _MAN_NET], [_CPU_KHA, _ram(16), _WINDOWS],
+                                                   [_CPU_KHA, _ram(8), _WINDOWS], [_ram(8), _WINDOWS]], "bac_cuoi": _CPU_KHA.thieu},
+    "van_phong": {"ten": "học tập, văn phòng", "bac": [[_ram(8), _ssd(256)], [_ram(8)], [_ram(4)]]},
+    "mong_nhe": {"ten": "mỏng nhẹ, mang đi nhiều", "bac": [[_nang(1.5), _ram(8)], [_nang(1.8), _ram(8)], [_nang(1.5)]]},
 }
+MAY_TOI_THIEU = 3      # có ít hơn số mẫu này đủ mức thì lấy thêm máy gần đạt
+
+
+def _bac(it: "Intent") -> list[list[DieuKien]]:
+    """Các bậc điều kiện của nhu cầu, đã bỏ những thông số khách tự nêu."""
+    khach_neu = {t for t, co in {
+        "ram": it.ram_min is not None, "ssd": it.ssd_min_gb is not None, "can_nang": it.can_nang_max is not None,
+        "card": it.gpu_roi is not None or it.gpu_keyword, "cpu": it.cpu_keyword, "he_dieu_hanh": it.he_dieu_hanh}.items() if co}
+    return [[d for d in bac if d.truong not in khach_neu] for bac in USE_CASE_RULES[it.use_case]["bac"]]
+
+
+def _bac_sql(bac: list[DieuKien]) -> str:
+    return "(" + (" AND ".join(d.sql for d in bac) or "1=1") + ")"
+
+
+def mo_ta_nhu_cau(it: "Intent") -> str:
+    """Mức nên có cho nhu cầu của khách, ví dụ 'có card đồ họa rời và RAM từ 16GB'."""
+    return " và ".join(d.mo_ta for d in _bac(it)[0]) or "theo đúng cấu hình khách nêu"
+
+
+def bo_dieu_kien_tu_them(it: "Intent", loi_khach: str, bo_loc_cu: dict | None = None) -> None:
+    """AI hay chép quy tắc nhu cầu (card rời, RAM 16GB) thành điều kiện của khách. Khách không hề nói thì bỏ đi.
+    Giá trị đã có trong bộ lọc của lượt trước thì tin được, vì lượt đó đã qua bước kiểm tra này."""
+    if not it.use_case:
+        return
+    cu = bo_loc_cu or {}
+    moi = lambda k: getattr(it, k) != cu.get(k)
+    s, muc = loi_khach.lower(), {d.sql for bac in USE_CASE_RULES[it.use_case]["bac"] for d in bac}
+    co_so = lambda x: re.search(rf"(?<![\d.,]){re.escape(x)}(?!\d)", s) or re.search(rf"(?<![\d.,]){re.escape(x.replace('.', ','))}(?!\d)", s)
+    if it.gpu_roi and moi("gpu_roi") and not re.search(r"card|vga|gpu|rời|\broi\b|rtx|gtx|nvidia", s):
+        it.gpu_roi = None
+    if it.ram_min and moi("ram_min") and f"l.ram_gb >= {it.ram_min}" in muc and not co_so(str(it.ram_min)):
+        it.ram_min = None
+    if it.ssd_min_gb and moi("ssd_min_gb") and f"l.ssd_gb >= {it.ssd_min_gb}" in muc and not co_so(str(it.ssd_min_gb)):
+        it.ssd_min_gb = None
+    if it.can_nang_max and moi("can_nang_max") and f"l.can_nang_kg <= {it.can_nang_max}" in muc and not co_so(f"{it.can_nang_max:g}"):
+        it.can_nang_max = None
+
 
 SORT_COLUMNS = {"gia": "l.gia_vnd", "can_nang": "l.can_nang_kg", "ram": "l.ram_gb"}
 OS_MAP = {"windows": "Windows", "macos": "macOS", "mac": "macOS", "chrome os": "Chrome OS", "chromeos": "Chrome OS"}
@@ -114,6 +185,7 @@ class Intent:
     limit: int = 8
     unsupported: list = field(default_factory=list)
     clarify_question: str | None = None
+    noi_long: bool = False                       # quá ít máy đủ mức cho nhu cầu nên đã lấy thêm máy gần đạt (code đặt)
     may_khac: bool = False                       # khách muốn máy khác với các máy đã giới thiệu
     bo_qua: list = field(default_factory=list)   # tên mẫu đã giới thiệu; do code điền (may_khac.py), không lấy từ AI
 
@@ -290,7 +362,9 @@ def describe_filters(it: Intent) -> str:
     if it.gpu_keyword:
         p.append(f"card đồ họa {it.gpu_keyword}")
     if it.use_case:
-        p.append(f"nhu cầu {USE_CASE_RULES[it.use_case]['ten']} ({USE_CASE_RULES[it.use_case]['mo_ta']})")
+        ten = USE_CASE_RULES[it.use_case]["ten"]
+        # hỏi đích danh một máy, hoặc đã nới: nhu cầu chỉ để xếp hạng và nhắc, không phải điều kiện lọc
+        p.append(f"ưu tiên {ten}" if it.noi_long or it.model_keywords else f"nhu cầu {ten} ({mo_ta_nhu_cau(it)})")
     return ", ".join(p) if p else "không có điều kiện cụ thể"
 
 
@@ -299,7 +373,7 @@ def _like(s: str) -> str:
     return "%" + s.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
 
 
-def _filter_clauses(it: Intent):
+def _filter_clauses(it: Intent, nhu_cau: bool = True):
     where, params = [], []
     if it.hang:
         where.append("h.ten_hang IN (%s)" % ",".join("?" * len(it.hang)))
@@ -331,8 +405,8 @@ def _filter_clauses(it: Intent):
     if it.gpu_keyword:
         c, cp = _gpu_clause(it.gpu_keyword)
         where.append(c); params += cp
-    if it.use_case:
-        where.append("(" + USE_CASE_RULES[it.use_case]["sql"] + ")")  # chuỗi cố định trong code, không phải của người dùng
+    if it.use_case and nhu_cau:
+        where.append(_bac_sql(_bac(it)[0]))
     return where, params
 
 
@@ -373,6 +447,7 @@ class SearchResult:
     total_models: int | None = None
     fuzzy: bool = False
     notes: list = field(default_factory=list)
+    goi_y: dict | None = None                       # máy rẻ nhất đủ mức cho nhu cầu nhưng vượt ngân sách
     da_het: bool = False                           # có máy phù hợp nhưng khách đã xem hết
     tinh_san: list = field(default_factory=list)   # phép cộng, trừ do CODE làm; AI chỉ đọc lại
 
@@ -415,10 +490,14 @@ def _run_search(con, it: Intent, res: SearchResult) -> None:
 
 
 def _tim(con, it: Intent, res: SearchResult) -> None:
-    base_where, base_params = _filter_clauses(it)
     kws = it.model_keywords
+    bac = _bac(it) if it.use_case else []            # hỏi đích danh một máy: chỉ dùng để nhắc điểm chưa đạt, không lọc
+    base_where, base_params = _filter_clauses(it, nhu_cau=False)
     modes = ["phrase", "tokens"] if kws else [None]
-    chosen = None
+
+    def dem(sql, params):
+        return con.execute(f"SELECT COUNT(*), COUNT(DISTINCT l.ten_model) {FROM_JOIN} WHERE {sql}", params).fetchone()
+
     for mode in modes:
         where, params = list(base_where), list(base_params)
         if kws:
@@ -426,38 +505,88 @@ def _tim(con, it: Intent, res: SearchResult) -> None:
             where.append(c); params += cp
         if it.sort_by == "can_nang":
             where.append("l.can_nang_kg IS NOT NULL")
-        where_sql = " AND ".join(where) or "1=1"
-        total, models = con.execute(
-            f"SELECT COUNT(*), COUNT(DISTINCT l.ten_model) {FROM_JOIN} WHERE {where_sql}", params).fetchone()
-        chosen = (mode, where_sql, params, total, models)
+        chung = " AND ".join(where) or "1=1"
+        where_sql = f"{chung} AND {_bac_sql(bac[0])}" if bac and not kws else chung
+        total, models = dem(where_sql, params)
         if total:
             break
-    mode, where_sql, params, total, models = chosen
+
+    bo_qua, bo_params = "", []
+    if it.bo_qua:                         # khách xin mẫu khác: bỏ theo TÊN để không đưa lại máy cũ ở cấu hình khác
+        bo_qua = " AND l.ten_model NOT IN (%s)" % ",".join("?" * len(it.bo_qua))
+        bo_params = list(it.bo_qua)
+
+    du_muc, hang_bac = models, ""
+    if bac and not kws and dem(where_sql + bo_qua, params + bo_params)[1] < min(MAY_TOI_THIEU, it.limit):
+        for k in range(2, len(bac) + 1):  # chỉ xuống tới bậc vừa đủ máy, để số "có N cấu hình" không gộp cả máy quá yếu
+            rong = f"{chung} AND ({' OR '.join(_bac_sql(b) for b in bac[:k])})"
+            if dem(rong + bo_qua, params + bo_params)[1] >= it.limit:
+                break
+        t2, m2 = dem(rong, params)
+        if m2 > models:                   # có máy gần đạt để giới thiệu thêm
+            it.noi_long, where_sql, total, models = True, rong, t2, m2
+            hang_bac = "CASE " + " ".join(f"WHEN {_bac_sql(b)} THEN {i}" for i, b in enumerate(bac)) + " END"
+
     res.total, res.total_models = total, models
     res.fuzzy = bool(kws) and mode == "tokens" and total > 0
-    if not total:
+    if total:
+        con_lai = models
+        if it.bo_qua:
+            where_sql, params = where_sql + bo_qua, params + bo_params
+            con_lai = dem(where_sql, params)[1]
+            res.da_het = con_lai == 0
+            if con_lai < models:
+                res.notes.append(f"Đã bỏ qua {models - con_lai} mẫu giới thiệu trước đó, các máy dưới đây đều là mẫu khác"
+                                 + (" và là những mẫu cuối cùng còn phù hợp." if con_lai <= it.limit else "."))
+        fetch = it.limit if kws else total if it.bo_qua or it.noi_long else min(it.limit * 8, 80)
+        dat = "".join(f", {d.sql} AS dat{i}" for i, d in enumerate(bac[0])) if bac else ""
+        dat += f", {hang_bac or 0} AS bac"
+        cur = con.execute(
+            f"SELECT {SELECT_COLS}{dat} {FROM_JOIN} WHERE {where_sql} ORDER BY {hang_bac + ', ' if hang_bac else ''}{_order_by(it)} LIMIT ?", params + [fetch])
+        seen = set()
+        for r in cur:
+            if not kws:                   # liệt kê/gợi ý: mỗi model chỉ lấy 1 cấu hình tốt nhất
+                if r["ten_model"] in seen:
+                    continue
+                seen.add(r["ten_model"])
+            d = present_row(r)
+            chua = [x.thieu if r[f"dat{i}"] is not None else f"chưa có dữ liệu để biết có đạt mức '{x.mo_ta}'"
+                    for i, x in enumerate(bac[0]) if not r[f"dat{i}"]] if bac else []
+            if it.noi_long and r["bac"] == len(bac) - 1 and "bac_cuoi" in USE_CASE_RULES[it.use_case]:
+                chua.append(USE_CASE_RULES[it.use_case]["bac_cuoi"])
+            if chua:
+                d["chua_dat"] = ", ".join(chua)
+            res.rows.append(d)
+            if len(res.rows) >= it.limit:
+                break
+    if bac and not kws and (it.noi_long or not total):
+        _ghi_chu_nhu_cau(con, it, res, du_muc)
+
+
+def _ghi_chu_nhu_cau(con, it: Intent, res: SearchResult, du_muc: int) -> None:
+    """Nói thẳng vì sao máy chưa thật hợp nhu cầu, và cần thêm bao nhiêu tiền để có máy đủ mức."""
+    luat = USE_CASE_RULES[it.use_case]
+    muc = f"mức nên có cho {luat['ten']} ({mo_ta_nhu_cau(it)})"
+    if res.rows:
+        dat = sum("chua_dat" not in r for r in res.rows)
+        if dat:
+            res.notes.append(f"Chỉ {dat} mẫu dưới đây đủ {muc}; các máy còn lại là lựa chọn gần nhất trong điều kiện khách nêu.")
+        elif du_muc:
+            res.notes.append(f"Đã hết mẫu đủ {muc}; các máy dưới đây là lựa chọn gần nhất trong điều kiện khách nêu.")
+        else:
+            res.notes.append(f"Không có máy nào trong điều kiện khách nêu đủ {muc}; các máy dưới đây là lựa chọn gần nhất.")
+        if luat.get("nhac") and any(_CARD.thieu in r.get("chua_dat", "") for r in res.rows):
+            res.notes.append(luat["nhac"])
+    if it.gia_max is None or it.bo_qua:
         return
-    if it.bo_qua:                         # khách xin mẫu khác: bỏ theo TÊN để không đưa lại máy cũ ở cấu hình khác
-        where_sql += " AND l.ten_model NOT IN (%s)" % ",".join("?" * len(it.bo_qua))
-        params = params + it.bo_qua
-        con_lai = con.execute(f"SELECT COUNT(DISTINCT l.ten_model) {FROM_JOIN} WHERE {where_sql}", params).fetchone()[0]
-        res.da_het = con_lai == 0
-        if con_lai < models:
-            res.notes.append(f"Đã bỏ qua {models - con_lai} mẫu giới thiệu trước đó, các máy dưới đây đều là mẫu khác"
-                             + (" và là những mẫu cuối cùng còn phù hợp." if con_lai <= it.limit else "."))
-    fetch = it.limit if kws else total if it.bo_qua else min(it.limit * 8, 80)
-    cur = con.execute(
-        f"SELECT {SELECT_COLS} {FROM_JOIN} WHERE {where_sql} ORDER BY {_order_by(it)} LIMIT ?", params + [fetch])
-    seen, rows = set(), []
-    for r in cur:
-        if not kws:                       # liệt kê/gợi ý: mỗi model chỉ lấy 1 cấu hình tốt nhất
-            if r["ten_model"] in seen:
-                continue
-            seen.add(r["ten_model"])
-        rows.append(present_row(r))
-        if len(rows) >= it.limit:
-            break
-    res.rows = rows
+    where, params = _filter_clauses(replace(it, gia_min=None, gia_max=None))
+    r = con.execute(f"SELECT {SELECT_COLS} {FROM_JOIN} WHERE {' AND '.join(where)} AND l.gia_vnd > ? "
+                    "ORDER BY l.gia_vnd, l.id LIMIT 1", params + [it.gia_max]).fetchone()
+    if r:
+        m = res.goi_y = present_row(r)
+        card = f"card {m['gpu']}, " if m["card_roi"] == "Có" else ""
+        res.notes.append(f"Nếu thêm {fmt_gia(m['gia_vnd'] - it.gia_max)} thì có {m['ten_model']} đủ mức nên có: "
+                         f"{m['cpu']}, {card}RAM {m['ram_gb']}GB, giá {m['gia_hien_thi']}.")
 
 
 def _run_compare(con, it: Intent, res: SearchResult) -> None:

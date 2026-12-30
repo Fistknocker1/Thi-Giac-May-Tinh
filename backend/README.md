@@ -109,5 +109,7 @@ Lỗi: 422 (tin nhắn rỗng/quá dài), 503 (AI không phản hồi), 500 (l�
 - **Cột `nhan_xet` không gửi cho AI**: giảm token, giảm rủi ro prompt injection từ văn bản bên ngoài.
 - **"Dưới X" được hiểu là nhỏ hơn hoặc bằng X** (ngân sách). Ví dụ máy đúng 20.000.000đ vẫn nằm trong "dưới 20 triệu".
 - **Nhu cầu (lập trình, gaming...)** là các quy tắc dựa trên thông số, nằm ở `USE_CASE_RULES` trong `search.py`.
+  Quy tắc chỉ là mức nên có, không cãi lời khách: khách nói rõ RAM 8GB thì dùng 8GB; ít hơn 3 mẫu đủ mức thì lấy thêm máy
+  gần đạt, ghi rõ điểm chưa đạt và cần thêm bao nhiêu tiền để có máy đủ mức.
   Nhóm cần tự chỉnh ngưỡng và giải thích được lý do.
 - **Chưa làm:** giới hạn tần suất (rate limiting). Token, chi phí, RAG và tối ưu: xem thư mục `docs/`.

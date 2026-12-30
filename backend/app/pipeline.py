@@ -10,8 +10,8 @@ from .config import Settings, get_settings
 from .db import connect, get_dates, get_meta, list_brands
 from .guard import check_message
 from .llm import LLMError
-from .search import (USE_CASE_RULES, SearchResult, describe_filters, has_constraints,
-                     normalize_intent, run_intent)
+from .search import (USE_CASE_RULES, SearchResult, bo_dieu_kien_tu_them, describe_filters, has_constraints,
+                     mo_ta_nhu_cau, normalize_intent, run_intent)
 
 log = logging.getLogger("chatbot.pipeline")
 
@@ -69,7 +69,7 @@ def _no_result_message(it, res: SearchResult) -> str:
                 "để mình gợi ý nhé.")
     extra = f" {notes}" if notes else ""
     return (f"Mình không tìm thấy laptop nào trong cơ sở dữ liệu khớp với yêu cầu ({describe_filters(it)}).{extra} "
-            "Bạn thử nới bớt điều kiện (ví dụ tăng ngân sách hoặc giảm RAM) nhé.")
+            "Bạn thử tăng ngân sách hoặc bỏ bớt một điều kiện nhé.")
 
 
 def build_payload(it, res: SearchResult, meta: dict, message: str = "") -> dict:
@@ -83,7 +83,8 @@ def build_payload(it, res: SearchResult, meta: dict, message: str = "") -> dict:
     out = {
         "loai": loai,
         "bo_loc_da_ap_dung": describe_filters(it),
-        "quy_tac_nhu_cau": ({USE_CASE_RULES[it.use_case]["ten"]: USE_CASE_RULES[it.use_case]["mo_ta"]} if it.use_case else None),
+        "quy_tac_nhu_cau": ({USE_CASE_RULES[it.use_case]["ten"]: mo_ta_nhu_cau(it)}
+                            if it.use_case and not it.noi_long and not it.model_keywords else None),
         "tong_so_may_phu_hop": res.total,
         "tong_so_model": res.total_models,
         "so_dong_hien_thi": len(res.rows),
@@ -116,7 +117,8 @@ def render_plain(payload: dict) -> str:
     if payload["khop_gan_dung"]:
         lines.append("Không có đúng model bạn hỏi; đây là các model gần giống nhất trong dữ liệu:")
     elif payload["loai"] == "tim_kiem" and payload["tong_so_may_phu_hop"]:
-        lines.append(f"Có {payload['tong_so_may_phu_hop']} cấu hình phù hợp ({payload['bo_loc_da_ap_dung']}). "
+        muc = "gần với nhu cầu" if any(r.get("chua_dat") for r in payload["ket_qua"]) else "phù hợp"
+        lines.append(f"Có {payload['tong_so_may_phu_hop']} cấu hình {muc} ({payload['bo_loc_da_ap_dung']}). "
                      f"Đây là {min(3, payload['so_dong_hien_thi'])} máy nổi bật:")
     rows = payload["ket_qua"]
     shown = rows if payload["loai"] != "tim_kiem" else rows[:3]   # so sánh: nêu đủ; tìm kiếm: 3 máy, còn lại xem bảng
@@ -127,7 +129,8 @@ def render_plain(payload: dict) -> str:
         lines.append(f"- {tag}{r['ten_model']}: CPU {r['cpu']}, {card}RAM {r['ram_gb']}GB, "
                      f"{r['o_cung'] or 'chưa có dữ liệu ổ cứng'}, {kg}, giá {r['gia_hien_thi']}"
                      + (f" ({r['so_voi_ngan_sach']})" if r.get("so_voi_ngan_sach") else "")
-                     + (f", link: {r['link']}" if r.get("link") else ""))
+                     + (f", link: {r['link']}" if r.get("link") else "")
+                     + (f" (chưa đạt: {r['chua_dat']})" if r.get("chua_dat") else ""))
     if len(rows) > len(shown):
         lines.append(f"Còn {len(rows) - len(shown)} máy khác trong bảng so sánh bên dưới.")
     lines += [f"{n}." for n in payload.get("tinh_san", [])]
@@ -232,6 +235,7 @@ def _handle(message: str, history: list[dict], settings: Settings) -> dict:
         else:
             raw = llm.parse_intent(message, history, brands, settings, con)
         it = normalize_intent(raw, brands)
+        bo_dieu_kien_tu_them(it, " ".join([h["content"] for h in history if h["role"] == "user"] + [message]), da_co["bo_loc"])
         may_khac.ap_dung(it, message, da_co, has_constraints)
 
         if it.intent == "out_of_scope":
@@ -246,7 +250,8 @@ def _handle(message: str, history: list[dict], settings: Settings) -> dict:
         t = time.perf_counter()
         res = run_intent(con, it)
         t_truy_xuat = time.perf_counter() - t
-        ids = [r["id"] for r in res.rows if "id" in r]
+        co_ma = [r for r in [*res.rows, res.goi_y] if r and "id" in r]
+        ids = [r["id"] for r in co_ma]
         if ids:
             meta.update(get_dates(con, ids))
     finally:
@@ -264,7 +269,7 @@ def _handle(message: str, history: list[dict], settings: Settings) -> dict:
         except LLMError:
             log.warning("Diễn đạt bằng AI lỗi, dùng câu trả lời dựng sẵn")
             reply, luu_duoc = render_plain(payload), False
-        nguon_id = ghi_nguon(res.rows, reply)
+        nguon_id = ghi_nguon(co_ma, reply)
         if nguon_id:                                   # code ghi nguồn, AI không tự ghi
             reply += "\nNguồn: " + ", ".join(nguon_id)
 

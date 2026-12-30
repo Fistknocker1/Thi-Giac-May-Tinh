@@ -632,6 +632,60 @@ r2 = api.chat(api.ChatRequest(message="giới thiệu cho tôi mẫu máy khác"
 check("qua /chat: lần hai ra 6 máy hoàn toàn khác", len(r2.results) == 6 and not {x["ten_model"] for x in r1.results} & {x["ten_model"] for x in r2.results})
 check("/history không lộ dữ liệu nội bộ", all(set(m) == {"role", "content"} for m in api.history(r1.session_id)["messages"]))
 api.settings = goc
+print("\n" + "=" * 70, "\nK. NHU CẦU CHỈ LÀ GỢI Ý, KHÔNG CÃI LỜI KHÁCH\n" + "=" * 70)
+from app.search import USE_CASE_RULES, _bac_sql, bo_dieu_kien_tu_them   # noqa: E402
+
+# Đúng cuộc trò chuyện bị lỗi. AI giả cũng tự thêm card rời như AI thật đã làm.
+G14 = {"use_case": "gaming", "gia_max": 14_000_000}
+r = tro_chuyen(["giới thiệu máy tính 14 triệu chơi game, giá rẻ", "giảm ram đi 8gb thôi",
+                "tôi vẫn muốn chơi game mà tôi tôi chỉ cần máy 14 triệu và 8gb ram thôi", "còn máy nào khác không"], S_AI,
+               [G14, {**G14, "ram_min": 8, "gpu_roi": True}, {**G14, "ram_min": 8, "gpu_roi": True}, None])
+check("3 câu trong ảnh lỗi: câu nào cũng đề xuất được 6 máy", [len(x["results"]) for x in r[:3]] == [6, 6, 6], str([len(x["results"]) for x in r]))
+check("mọi máy đúng ngân sách và RAM khách nói", all(m["gia_vnd"] <= 14e6 and m["ram_gb"] >= 8 for x in r for m in x["results"]))
+check("máy có card rời được xếp đầu", all(x["results"][0]["card_roi"] == "Có" for x in r[:3]))
+check("khách chọn 8GB thì không chê máy thiếu RAM", not any("RAM" in m.get("chua_dat", "") for x in r[1:3] for m in x["results"]))
+check("máy không có card rời thì nói thẳng", all(("không có card" in m.get("chua_dat", "")) == (m["card_roi"] == "Không") for x in r[:3] for m in x["results"]))
+check("xin thêm máy khác vẫn có, không lặp", len(r[3]["results"]) == 6 and not set(ten(r[2])) & set(ten(r[3])))
+gui = r[2]["goi"][-1]["messages"][1]["content"]
+check("AI được báo cần thêm bao nhiêu tiền để có máy đủ mức", "Nếu thêm 890.000đ thì có MSI GV72 8Rx" in gui and "RAM từ 16GB" not in gui, gui[-900:])
+check("không đưa Chromebook cho người chơi game", all(m["he_dieu_hanh"] == "Windows" for x in r for m in x["results"]))
+
+r = chay(**G14)
+rg = dem("gpu_roi=1 AND ram_gb>=16 AND gia_vnd<=14000000")
+check("số tiền cần thêm tính đúng từ CSDL", rg == 0 and r.goi_y["gia_vnd"] == db.execute(
+    "SELECT MIN(gia_vnd) FROM laptop WHERE gpu_roi=1 AND ram_gb>=16 AND gia_vnd>14000000").fetchone()[0])
+r = chay(use_case="gaming", gia_min=30_000_000, gia_max=40_000_000)
+check("đủ máy đạt mức thì vẫn lọc chặt như cũ", r.total == dem("gpu_roi=1 AND ram_gb>=16 AND gia_vnd BETWEEN 30000000 AND 40000000")
+      and not r.notes and not any("chua_dat" in m for m in r.rows))
+r = chay(**G14)
+check("số máy đếm được chỉ gồm các bậc vừa đủ dùng, không gộp máy CPU yếu", r.total < dem("ram_gb>=8 AND he_dieu_hanh='Windows' AND gia_vnd<=14000000")
+      and not any("CPU" in m["chua_dat"] for m in r.rows), str(r.total))
+check("đồ họa dưới 10 triệu: không gợi ý Chromebook", all(m["he_dieu_hanh"] == "Windows" for m in chay(use_case="do_hoa", gia_max=10_000_000).rows))
+check("khách nói rõ phải có card rời -> không đưa máy thiếu card", all(m["card_roi"] == "Có" for m in chay(**G14, gpu_roi=True).rows))
+r = chay(use_case="gaming", model_keywords=["MSI Thin A15"])
+check("hỏi đích danh máy + nhu cầu -> hiện đủ các bản, bản yếu được ghi chú", [m.get("chua_dat") for m in r.rows][:2] == ["RAM dưới 16GB", None])
+check("không máy nào hợp -> không bịa, nói cần thêm bao nhiêu", not chay(use_case="gaming", gia_max=4_000_000).rows
+      and "Nếu thêm 10.890.000đ" in handle_chat("laptop chơi game dưới 4 triệu", [], S)["reply"])
+for uc, luat in USE_CASE_RULES.items():
+    check(f"quy tắc '{luat['ten']}' chạy được ở mọi bậc", all(dem(_bac_sql(b).replace("l.", "")) > 0 for b in luat["bac"]))
+
+it_nut = [handle_chat(q, [], S) for q in cau]         # `cau`: mọi câu mà các nút trên trang chủ ghép ra được
+check(f"cả {len(cau)} tổ hợp nút trên trang chủ đều đề xuất được máy", all(x["results"] for x in it_nut), str([q for q, x in zip(cau, it_nut) if not x["results"]]))
+r = chay(use_case="gaming", gia_max=10_000_000)
+check("chơi game dưới 10 triệu: có máy, CPU yếu thì nói rõ", len(r.rows) == 6 and all("không có card" in m["chua_dat"] for m in r.rows)
+      and all(("CPU không thuộc" in m["chua_dat"]) == (not any(x in m["cpu"] for x in ("i5-", "i7-", "Ryzen 5", "Ryzen 7", "Core 5 ", "Ultra "))) for m in r.rows), str([(m["cpu"], m["chua_dat"]) for m in r.rows]))
+
+
+def loc(loi, cu=None, **raw):
+    i = normalize_intent({"intent": "search", "use_case": "gaming", **raw}, [])
+    bo_dieu_kien_tu_them(i, loi, cu)
+    return i.gpu_roi, i.ram_min
+
+
+check("AI tự thêm card rời, RAM 16 -> bỏ", loc("máy chơi game 14 triệu", gpu_roi=True, ram_min=16) == (None, None))
+check("khách có nói thì giữ", loc("chơi game, card rời, ram 16", gpu_roi=True, ram_min=16) == (True, 16))
+check("điều kiện từ lượt trước thì giữ", loc("rẻ hơn nữa", {"gpu_roi": True, "ram_min": 16}, gpu_roi=True, ram_min=16) == (True, 16))
+
 llm._client = _orig_client
 llm._reset_learned(); toi_uu.CACHE.clear()
 
