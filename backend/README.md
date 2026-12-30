@@ -90,6 +90,7 @@ Lỗi: 422 (tin nhắn rỗng/quá dài), 503 (AI không phản hồi), 500 (l�
 | `tools/list_models.py` | Liệt kê mô hình mà khóa API gọi được |
 | `app/rag.py` | Tìm đoạn kiến thức liên quan trong `02_Data/clean/kien_thuc/` |
 | `app/usage.py` | Đếm token, tính chi phí, ghi nhật ký |
+| `app/may_khac.py` | Nhớ các máy đã giới thiệu để không đưa lại khi khách xin mẫu khác |
 | `app/toi_uu.py` | Các kỹ thuật giảm token |
 | `app/phien_ban.py` | Cấu hình các phiên bản v0 đến v6 |
 | `tools/chay_danh_gia.py`, `tools/cham_diem.py`, `tools/tong_hop.py` | Chạy 30 câu, chấm điểm, vẽ biểu đồ (xem `danh_gia/README.md`) |

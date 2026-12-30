@@ -8,6 +8,7 @@ from __future__ import annotations
 import re
 
 from . import rag
+from .may_khac import hoi_may_khac
 from .search import extract_gpu
 
 OUT_OF_SCOPE_WORDS = ["cổ phiếu", "chứng khoán", "thời tiết", "bitcoin", "tỷ giá", "bóng đá", "xổ số", "nấu ăn"]
@@ -32,7 +33,7 @@ def _blank() -> dict:
         "intent": "search", "hang": [], "model_keywords": [], "gia_min": None, "gia_max": None,
         "ram_min": None, "ssd_min_gb": None, "inch_min": None, "inch_max": None, "can_nang_max": None,
         "gpu_roi": None, "cam_ung": None, "he_dieu_hanh": None, "cpu_keyword": None, "gpu_keyword": None, "use_case": None,
-        "sort_by": None, "sort_dir": None, "limit": None, "unsupported": [], "clarify_question": None,
+        "sort_by": None, "sort_dir": None, "limit": None, "unsupported": [], "clarify_question": None, "may_khac": None,
     }
 
 
@@ -67,7 +68,8 @@ def parse_intent(message: str, brands: list[str], con) -> dict:
         out["intent"] = "knowledge"
         return out
     gpu, m_khong_gpu = extract_gpu(m)
-    if not found_brands and not gpu and not any(w in m for w in LAPTOP_WORDS):
+    out["may_khac"] = hoi_may_khac(message)
+    if not found_brands and not gpu and not out["may_khac"] and not any(w in m for w in LAPTOP_WORDS):
         out["intent"] = "out_of_scope"
         return out
     out["hang"] = found_brands

@@ -134,7 +134,7 @@ def main() -> None:
                 if noi_tiep:
                     cho_ghi.append(row)
                     history += [{"role": "user", "content": c["cau_hoi"]},
-                                {"role": "assistant", "content": r["reply"], "ghi_nho": r["ghi_nho"]}]
+                                {"role": "assistant", "content": r["reply"], "ghi_nho": r["ghi_nho"], "trang_thai": r["trang_thai"]}]
                 else:
                     ghi(path, [row])
                 time.sleep(nghi)

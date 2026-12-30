@@ -5,7 +5,7 @@ import logging
 import re
 import time
 
-from . import llm, rag, toi_uu, usage
+from . import llm, may_khac, rag, toi_uu, usage
 from .config import Settings, get_settings
 from .db import connect, get_dates, get_meta, list_brands
 from .guard import check_message
@@ -58,6 +58,9 @@ def _simple(kind: str, text: str, meta: dict | None = None) -> dict:
 
 
 def _no_result_message(it, res: SearchResult) -> str:
+    if res.da_het:
+        return (f"Mình đã giới thiệu hết {res.total_models} mẫu khớp với yêu cầu ({describe_filters(it)}). "
+                "Bạn thử tăng ngân sách, đổi hãng hoặc bớt một điều kiện để mình tìm thêm mẫu khác nhé.")
     notes = " ".join(res.notes)
     if it.model_keywords:
         names = ", ".join(f'"{k}"' for k in it.model_keywords)
@@ -192,6 +195,7 @@ def handle_chat(message: str, history: list[dict], settings: Settings | None = N
                 return {**hit, "su_dung": _su_dung(settings, tu_bo_nho_dem=True)}
         out = _handle(message, history, settings)
         out["du_phong"] = out.get("_luu_duoc") is False      # AI lỗi ở bước diễn đạt, đang dùng câu dựng sẵn
+        out["trang_thai"] = may_khac.cap_nhat(may_khac.trang_thai(history), out["results"], out.pop("_it", None))
         out["ghi_nho"] = toi_uu.ghi_nho(message, out, out.pop("_tinh_san", None))
         # Chỉ lưu câu trả lời trọn vẹn: nếu AI vừa lỗi phải dùng câu dự phòng thì lần sau nên thử lại
         if out.pop("_luu_duoc", False) and key is not None:
@@ -219,12 +223,16 @@ def _handle(message: str, history: list[dict], settings: Settings) -> dict:
     con = connect(settings.db_path)
     try:
         brands, meta = list_brands(con), get_meta(con)
+        da_co = may_khac.trang_thai(history)
         raw = toi_uu.parse_guided(message) if settings.toi_uu else None
+        if raw is None and settings.toi_uu and da_co["bo_loc"] and may_khac.chi_xin_may_khac(message):
+            raw = {"intent": "search", "may_khac": True}      # bộ lọc cũ được điền lại ở may_khac.ap_dung
         if raw is not None:
             usage.count("loi_tat")
         else:
             raw = llm.parse_intent(message, history, brands, settings, con)
         it = normalize_intent(raw, brands)
+        may_khac.ap_dung(it, message, da_co, has_constraints)
 
         if it.intent == "out_of_scope":
             return _simple("out_of_scope", MSG_OUT_OF_SCOPE, meta)
@@ -265,7 +273,7 @@ def _handle(message: str, history: list[dict], settings: Settings) -> dict:
     out = {"reply": reply, "intent": kind, "results": res.rows, "tong_so_phu_hop": res.total,
            "nguon": meta.get("nguon"), "ngay_thu_thap": meta.get("ngay_thu_thap"),
            "ngay_moi_nhat": meta.get("ngay_moi_nhat"), "_luu_duoc": luu_duoc,
-           "nguon_id": nguon_id, "t_truy_xuat": t_truy_xuat, "_tinh_san": res.tinh_san}
+           "nguon_id": nguon_id, "t_truy_xuat": t_truy_xuat, "_tinh_san": res.tinh_san, "_it": it}
     if settings.debug:
         out["debug_intent"] = vars(it)
     return out

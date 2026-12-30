@@ -554,5 +554,86 @@ from tools.kiem_tra_testset import kiem_tra            # noqa: E402
 loi = kiem_tra()
 check("30 câu kiểm thử: mọi đáp án chuẩn khớp CSDL và kho kiến thức", not loi, str(loi))
 
+print("\n" + "=" * 70, "\nJ. XIN MẪU KHÁC: KHÔNG ĐƯA LẠI MÁY ĐÃ GIỚI THIỆU\n" + "=" * 70)
+from app import main as api, may_khac                  # noqa: E402
+
+CAU_GAME = "Mình cần laptop để chơi game, giá từ 30 đến 40 triệu. Nên chọn máy nào?"
+S_AI = dataclasses.replace(S_GEM, toi_uu=True, phien_ban="v6", bo_nho_dem=True)
+LOC_GAME = {"use_case": "gaming", "gia_min": 30_000_000, "gia_max": 40_000_000}
+
+
+def tro_chuyen(cac_cau, s=S, ai=None):
+    """Chạy một cuộc trò chuyện. ai: JSON mà AI trả ở bước phân tích của từng câu (None = câu không cần bước đó)."""
+    ls, ra = [], []
+    for i, q in enumerate(cac_cau):
+        if ai is not None:
+            llm._reset_learned()
+            buoc = [Resp(json.dumps({**llm_mock._blank(), **ai[i]}))] if ai[i] is not None else []
+            llm._client, goi = fake_client(buoc + [Resp("OK")])
+        r = handle_chat(q, ls, s)
+        r["goi"] = goi if ai is not None else []
+        ra.append(r)
+        ls += [{"role": "user", "content": q}, {"role": "assistant", "content": r["reply"],
+                "ghi_nho": r["ghi_nho"], "trang_thai": r["trang_thai"]}]
+    return ra
+
+
+def ten(r):
+    return [x["ten_model"] for x in r["results"]]
+
+
+for q in ("giới thiệu cho tôi mẫu máy khác", "Còn máy nào khác không?", "cho mình xem mẫu khác đi", "gợi ý thêm vài mẫu nữa nhé",
+          "còn con nào nữa không", "gioi thieu may khac di"):
+    check(f"hiểu '{q}' là xin máy khác", may_khac.chi_xin_may_khac(q))
+for q in ("Máy này khác gì máy kia?", "OLED và IPS khác nhau thế nào", "cho em thêm thông tin về máy đó", "có màu khác không", "Laptop dưới 20 triệu"):
+    check(f"'{q}' KHÔNG phải xin máy khác", not may_khac.hoi_may_khac(q))
+check("có điều kiện mới thì vẫn để AI đọc", may_khac.hoi_may_khac("có mẫu Dell khác không")
+      and not may_khac.chi_xin_may_khac("có mẫu Dell khác không") and not may_khac.chi_xin_may_khac("mẫu khác dưới 20 triệu"))
+
+r = tro_chuyen([CAU_GAME] + ["giới thiệu cho tôi mẫu máy khác"] * 3)
+moi_ten = [t for x in r for t in ten(x)]
+check("hỏi 'mẫu khác' 3 lần: 24 mẫu, không mẫu nào lặp lại", len(moi_ten) == len(set(moi_ten)) == 24, str(moi_ten))
+check("máy khác vẫn đúng ngân sách và nhu cầu cũ",
+      all(30e6 <= m["gia_vnd"] <= 40e6 and m["card_roi"] == "Có" and m["ram_gb"] >= 16 for x in r for m in x["results"]))
+check("câu trả lời nói rõ đã bỏ qua máy cũ", "Đã bỏ qua 6 mẫu" in r[1]["reply"] and "Đã bỏ qua 18 mẫu" in r[3]["reply"], r[1]["reply"])
+
+r = tro_chuyen(["Laptop Dell dưới 16 triệu"] + ["còn mẫu nào khác không"] * 12)
+moi_ten = [t for x in r for t in ten(x)]
+c = connect(S.db_path)
+that = {x[0] for x in c.execute("SELECT DISTINCT ten_model FROM laptop l JOIN hang h ON h.id=l.hang_id WHERE ten_hang='Dell' AND gia_vnd<=16000000")}
+c.close()
+check("xin tới hết: hiện đủ mọi mẫu đúng một lần", len(moi_ten) == len(set(moi_ten)) and set(moi_ten) == that, f"{len(moi_ten)}/{len(that)}")
+check("hết máy -> nói đã giới thiệu hết, không lặp lại máy cũ", not r[-1]["results"] and f"hết {len(that)} mẫu" in r[-1]["reply"], r[-1]["reply"])
+
+r = tro_chuyen([CAU_GAME, "Màn hình OLED khác gì IPS?", "HP OMEN 16 giá bao nhiêu", "cho xem mẫu khác đi"])
+check("hỏi chen câu khác vẫn nhớ yêu cầu và máy đã xem", len(r[3]["results"]) == 6 and not set(ten(r[3])) & (set(ten(r[0])) | set(ten(r[2]))))
+
+r = tro_chuyen([CAU_GAME, "giới thiệu mẫu khác", "giới thiệu mẫu khác"], S_AI, [None, None, None])
+check("dùng AI thật: 'mẫu khác' chỉ tốn 1 lượt gọi", [len(x["goi"]) for x in r] == [1, 1, 1] and len({t for x in r for t in ten(x)}) == 18)
+r = tro_chuyen([CAU_GAME, "có mẫu Dell khác không?"], S_AI, [None, {**LOC_GAME, "hang": ["Dell"], "may_khac": True}])
+check("thêm điều kiện mới (Dell) vẫn áp dụng, không lặp máy", ten(r[1]) and all(m["hang"] == "Dell" for m in r[1]["results"]) and not set(ten(r[0])) & set(ten(r[1])))
+r = tro_chuyen([CAU_GAME, "không ưng mấy máy này lắm"], S_AI, [None, {"may_khac": True, "model_keywords": ten(r[0])[:1]}])
+check("AI chép nhầm tên máy cũ -> bỏ, dùng lại yêu cầu cũ", len(r[1]["results"]) == 6 and not set(ten(r[0])) & set(ten(r[1])))
+r = tro_chuyen([CAU_GAME, "HP OMEN 16 có máy khác cấu hình cao hơn không"], S_AI, [None, {"may_khac": True, "model_keywords": ["HP OMEN 16"]}])
+check("khách gõ rõ tên máy -> trả lời đúng máy đó", r[1]["results"] and all("OMEN 16" in t for t in ten(r[1])))
+r = tro_chuyen([CAU_GAME, CAU_GAME])
+check("hỏi lại đúng câu cũ (không xin máy khác) -> kết quả như cũ", ten(r[0]) == ten(r[1]))
+check("chưa giới thiệu máy nào mà xin mẫu khác -> hỏi lại ngân sách", handle_chat("cho xem mẫu khác đi", [], S)["intent"] == "clarify")
+check("AI không tự điền được danh sách bỏ qua", normalize_intent({"intent": "search", "bo_qua": ["X"]}, []).bo_qua == [])
+it_doc = normalize_intent({"intent": "search", "use_case": "gaming"}, [])
+it_doc.bo_qua = ["x') OR ('1'='1"]
+c = connect(S.db_path)
+check("tên máy bỏ qua đi vào SQL dạng tham số", len(run_intent(c, it_doc).rows) == 6)
+c.close()
+
+goc, api.settings = api.settings, S                    # qua đúng đường /chat của trang web, có lưu phiên
+r1 = api.chat(api.ChatRequest(message=CAU_GAME))
+r2 = api.chat(api.ChatRequest(message="giới thiệu cho tôi mẫu máy khác", session_id=r1.session_id))
+check("qua /chat: lần hai ra 6 máy hoàn toàn khác", len(r2.results) == 6 and not {x["ten_model"] for x in r1.results} & {x["ten_model"] for x in r2.results})
+check("/history không lộ dữ liệu nội bộ", all(set(m) == {"role", "content"} for m in api.history(r1.session_id)["messages"]))
+api.settings = goc
+llm._client = _orig_client
+llm._reset_learned(); toi_uu.CACHE.clear()
+
 print(f"\nKẾT QUẢ: {passed} đạt, {failed} lỗi")
 sys.exit(1 if failed else 0)

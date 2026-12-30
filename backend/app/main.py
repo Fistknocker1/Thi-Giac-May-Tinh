@@ -89,7 +89,7 @@ def chat(req: ChatRequest):
         log.exception("Lỗi không mong đợi khi xử lý /chat")
         raise HTTPException(status_code=500, detail="Có lỗi xảy ra phía máy chủ. Vui lòng thử lại.")
     sessions.append(sid, "user", req.message)
-    sessions.append(sid, "assistant", result["reply"], result.get("ghi_nho"))
+    sessions.append(sid, "assistant", result["reply"], result.get("ghi_nho"), result.get("trang_thai"))
     return ChatResponse(session_id=sid, **{k: result[k] for k in
                         ("reply", "intent", "results", "tong_so_phu_hop", "nguon", "ngay_thu_thap",
                          "ngay_moi_nhat")},
@@ -110,8 +110,17 @@ def history(session_id: str):
 # --- Phục vụ giao diện (thư mục laptop-chatbot/frontend) ---
 # PHẢI đặt cuối file: các đường dẫn API ở trên (/chat, /health, /usage, /history, /docs) được ưu tiên,
 # mọi đường dẫn còn lại (kể cả "/") rơi vào thư mục frontend.
+class GiaoDien(StaticFiles):
+    """Dặn trình duyệt luôn hỏi lại máy chủ xem file có bản mới không, để sửa giao diện xong là thấy ngay."""
+
+    def file_response(self, *args, **kwargs):
+        response = super().file_response(*args, **kwargs)
+        response.headers["Cache-Control"] = "no-cache"
+        return response
+
+
 FRONTEND_DIR = Path(__file__).resolve().parent.parent.parent / "frontend"
 if FRONTEND_DIR.is_dir():
-    app.mount("/", StaticFiles(directory=FRONTEND_DIR, html=True), name="frontend")
+    app.mount("/", GiaoDien(directory=FRONTEND_DIR, html=True), name="frontend")
 else:
     log.warning("Không thấy thư mục giao diện: %s", FRONTEND_DIR)

@@ -59,6 +59,7 @@ INTENT_SCHEMA = {
         "sort_dir": {"type": ["string", "null"], "enum": ["asc", "desc", None]},
         "limit": _NULLABLE("integer"),
         "unsupported": {"type": "array", "items": {"type": "string"}},
+        "may_khac": _NULLABLE("boolean"),
         "clarify_question": _NULLABLE("string"),
     },
 }

@@ -3,6 +3,7 @@
   1. Lối tắt   : câu do nút chọn nhanh ghép ra có khuôn cố định -> đọc bằng code, bỏ lần gọi AI thứ nhất.
   2. Bộ nhớ đệm: câu hỏi đã trả lời rồi (cùng ngữ cảnh) -> trả lại kết quả cũ, không gọi AI.
   3. Rút gọn dữ liệu: chỉ gửi AI những máy và những trường mà nó cần để viết câu trả lời.
+  Câu chỉ xin "mẫu khác" cũng đi lối tắt: dùng lại bộ lọc cũ (may_khac.py).
   4. Rút gọn lịch sử: mỗi lượt cũ thành một dòng ghi nhớ do code viết (không gọi thêm AI để tóm tắt).
 """
 from __future__ import annotations
@@ -12,6 +13,8 @@ import re
 import threading
 import time
 from collections import OrderedDict
+
+from .may_khac import trang_thai
 
 HISTORY_ASSISTANT_CHARS = 160      # cắt câu trả lời cũ khi gửi vài lượt gần nhất
 ROWS_FOR_AI = 5                    # system prompt chỉ cho liệt kê tối đa 5 máy; giao diện vẫn hiện đủ bảng
@@ -136,5 +139,5 @@ def cache_key(message: str, history: list[dict], settings) -> tuple:
     """Có cả lịch sử trong khóa: 'còn Dell thì sao?' có nghĩa khác nhau tùy câu trước.
     Có thời điểm sửa CSDL: nạp dữ liệu mới thì câu trả lời cũ tự hết hiệu lực."""
     msg = re.sub(r"\s+", " ", message.lower()).strip(" ?.!")
-    ctx = tuple((h["role"], h["content"]) for h in history)
+    ctx = tuple((h["role"], h["content"]) for h in history) + (repr(trang_thai(history)),)   # máy đã xem khác -> trả lời khác
     return (settings.phien_ban, settings.llm_mode, settings.llm_model, settings.db_path.stat().st_mtime_ns, msg, ctx)

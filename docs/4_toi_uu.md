@@ -7,6 +7,7 @@ Mục tiêu: giảm số lần gọi AI trước, rồi mới giảm số token 
 | Kỹ thuật | Cách làm | Vì sao an toàn |
 |---|---|---|
 | Lối tắt | Câu do nút chọn nhanh ghép ra có khuôn cố định, code tự đọc, bỏ bước `phan_tich` | Chỉ nhận khi cả câu khớp khuôn. Khách sửa một chữ là quay về dùng AI |
+| Lối tắt "mẫu khác" | Khách chỉ xin máy khác thì code dùng lại điều kiện cũ và bỏ các mẫu đã giới thiệu, bỏ bước `phan_tich` | Có thêm điều kiện mới (hãng, giá...) là quay về dùng AI |
 | Bộ nhớ đệm | Câu đã trả lời thì trả lại kết quả cũ, giữ tối đa 300 câu trong 24 giờ | Khóa gồm cả lịch sử chat và thời điểm sửa CSDL. Câu trả lời lúc AI lỗi không được lưu |
 | Rút gọn dữ liệu | Gửi AI 5 máy đầu, bỏ các trường thừa, JSON không khoảng trắng | Giao diện vẫn hiện đủ bảng vì bảng lấy từ CSDL |
 | Rút gọn lịch sử | Mỗi lượt cũ thành một dòng ghi nhớ do code viết, không gọi thêm AI | Số liệu lấy từ CSDL, giữ được cả lượt đầu tiên |
@@ -22,11 +23,11 @@ Cùng bộ câu hỏi, cùng cách đếm, trung bình cho một câu (ước t�
 
 | Loại câu hỏi | Lượt gọi AI | Token vào | Chi phí | Giảm tổng token |
 |---|---|---|---|---|
-| Câu mới, tự gõ | 2 -> 2 | 4.033 -> 2.010 | 42,09đ -> 28,94đ | 46% |
-| Câu nối tiếp (có lịch sử) | 2 -> 2 | 4.616 -> 2.210 | 45,70đ -> 30,06đ | 48% |
-| Bấm nút chọn nhanh | 2 -> 1 | 4.081 -> 1.349 | 44,82đ -> 20,87đ | 64% |
-| Hỏi kiến thức (RAG) | 2 -> 2 | 3.779 -> 1.139 | 44,31đ -> 27,15đ | 62% |
-| Hỏi lại câu đã hỏi | 2 -> 0 | 3.960 -> 0 | 44,91đ -> 0đ | 100% |
+| Câu mới, tự gõ | 2 -> 2 | 4.179 -> 2.126 | 43,35đ -> 30,00đ | 45% |
+| Câu nối tiếp (có lịch sử) | 2 -> 2 | 4.762 -> 2.326 | 46,96đ -> 31,13đ | 47% |
+| Bấm nút chọn nhanh | 2 -> 1 | 4.227 -> 1.349 | 46,08đ -> 20,87đ | 65% |
+| Hỏi kiến thức (RAG) | 2 -> 2 | 3.925 -> 1.255 | 45,57đ -> 28,22đ | 60% |
+| Hỏi lại câu đã hỏi | 2 -> 0 | 4.106 -> 0 | 46,17đ -> 0đ | 100% |
 
 "Trước" là bản v0, "sau" là bản v6 kèm lối tắt và bộ nhớ đệm. Bảng này là **ước tính và chưa có độ chính xác**, nên không dùng
 làm kết quả tối ưu trong báo cáo. Kết quả chính thức phải đo bằng 30 câu, xem [danh_gia/README.md](../danh_gia/README.md).

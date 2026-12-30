@@ -114,6 +114,8 @@ class Intent:
     limit: int = 8
     unsupported: list = field(default_factory=list)
     clarify_question: str | None = None
+    may_khac: bool = False                       # khách muốn máy khác với các máy đã giới thiệu
+    bo_qua: list = field(default_factory=list)   # tên mẫu đã giới thiệu; do code điền (may_khac.py), không lấy từ AI
 
 
 def _num(x, lo, hi, as_int=False):
@@ -196,6 +198,7 @@ def normalize_intent(raw: dict, brands: list[str]) -> Intent:
         if u:
             it.unsupported.append(u)
     it.clarify_question = _clean_sentence(raw.get("clarify_question"), 300)
+    it.may_khac = raw.get("may_khac") is True
     _sap_xep_lai_linh_kien(it)
     return it
 
@@ -370,6 +373,7 @@ class SearchResult:
     total_models: int | None = None
     fuzzy: bool = False
     notes: list = field(default_factory=list)
+    da_het: bool = False                           # có máy phù hợp nhưng khách đã xem hết
     tinh_san: list = field(default_factory=list)   # phép cộng, trừ do CODE làm; AI chỉ đọc lại
 
 
@@ -433,7 +437,15 @@ def _tim(con, it: Intent, res: SearchResult) -> None:
     res.fuzzy = bool(kws) and mode == "tokens" and total > 0
     if not total:
         return
-    fetch = it.limit if kws else min(it.limit * 8, 80)
+    if it.bo_qua:                         # khách xin mẫu khác: bỏ theo TÊN để không đưa lại máy cũ ở cấu hình khác
+        where_sql += " AND l.ten_model NOT IN (%s)" % ",".join("?" * len(it.bo_qua))
+        params = params + it.bo_qua
+        con_lai = con.execute(f"SELECT COUNT(DISTINCT l.ten_model) {FROM_JOIN} WHERE {where_sql}", params).fetchone()[0]
+        res.da_het = con_lai == 0
+        if con_lai < models:
+            res.notes.append(f"Đã bỏ qua {models - con_lai} mẫu giới thiệu trước đó, các máy dưới đây đều là mẫu khác"
+                             + (" và là những mẫu cuối cùng còn phù hợp." if con_lai <= it.limit else "."))
+    fetch = it.limit if kws else total if it.bo_qua else min(it.limit * 8, 80)
     cur = con.execute(
         f"SELECT {SELECT_COLS} {FROM_JOIN} WHERE {where_sql} ORDER BY {_order_by(it)} LIMIT ?", params + [fetch])
     seen, rows = set(), []

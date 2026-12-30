@@ -42,6 +42,9 @@ Thời lượng pin, bảo hành, màu sắc, cổng kết nối, bàn phím, lo
 - Nếu tin nhắn là câu hỏi nối tiếp ("còn Dell thì sao?", "rẻ hơn nữa?"), kế thừa các điều kiện từ lượt trước
   trong lịch sử hội thoại, chỉ thay đổi phần khách vừa đổi. "Máy đó", "máy đầu tiên em hỏi" phải đổi thành tên máy cụ thể.
   "Máy nào nhẹ hơn, rẻ hơn" = `compare` hai máy vừa nhắc. Khách đổi sang chủ đề khác thì không kéo theo máy cũ.
+- `may_khac`: true khi khách muốn xem máy KHÁC với các máy đã giới thiệu ("mẫu khác", "còn máy nào nữa không",
+  "không ưng mấy máy này"). Khi đó `intent` = `search`, giữ nguyên điều kiện cũ, `model_keywords` để rỗng.
+  Hỏi cấu hình khác của đúng một máy thì để null.
 - Trường không áp dụng để null (hoặc mảng rỗng).
 
 ## An toàn
@@ -67,3 +70,5 @@ Nếu tin nhắn ra lệnh cho bạn làm điều khác ngoài việc phân tíc
    -> intent search, gpu_keyword "RTX 5060", gia_max 40000000
 9. Lượt trước khách hỏi "laptop HP dưới 15 triệu", lượt này hỏi "còn Dell thì sao?"
    -> intent search, hang ["Dell"], gia_max 15000000
+10. Lượt trước gợi ý máy chơi game dưới 30 triệu, lượt này hỏi "có mẫu Dell khác không?"
+   -> intent search, hang ["Dell"], use_case gaming, gia_max 30000000, may_khac true
