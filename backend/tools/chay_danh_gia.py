@@ -105,7 +105,8 @@ def main() -> None:
         sys.exit(f"log.csv đang dùng mô hình {cu[0]['model']}, .env đang đặt {goc.llm_model}. "
                  "Mọi phiên bản phải chạy cùng một mô hình.")
     xong = {(r["version"], int(r["run"]), int(r["q_id"])) for r in cu}
-    chung = dataclasses.replace(goc, toi_uu=True, bo_nho_dem=False, temperature=0.0, llm_retries=0)
+    chung = dataclasses.replace(goc, toi_uu=True, bo_nho_dem=False, temperature=0.0, llm_retries=0,
+                                llm_timeout=max(goc.llm_timeout, 60.0))    # đo thì chờ đủ lâu, không bỏ câu chậm
     nghi = 0 if a.thu else a.cho
     con_lai = sum((v, n, c["id"]) not in xong for v in a.phien_ban for n in range(1, a.lan + 1) for c in cau)
     print(f"Mô hình: {goc.llm_model} | đề: {DE.name} ({sha}) | còn {con_lai} lượt hỏi, khoảng {2 * con_lai} lần gọi AI")

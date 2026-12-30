@@ -686,6 +686,23 @@ check("AI tự thêm card rời, RAM 16 -> bỏ", loc("máy chơi game 14 triệ
 check("khách có nói thì giữ", loc("chơi game, card rời, ram 16", gpu_roi=True, ram_min=16) == (True, 16))
 check("điều kiện từ lượt trước thì giữ", loc("rẻ hơn nữa", {"gpu_roi": True, "ram_min": 16}, gpu_roi=True, ram_min=16) == (True, 16))
 
+# --- Lỗi gặp khi thử với Gemini thật trên trang web ---
+r = tro_chuyen(["giới thiệu máy tính 14 triệu chơi game, giá rẻ", "giảm ram đi 8gb thôi"], S_AI, [G14, {**G14, "ram_min": 8, "may_khac": True}])
+check("AI tưởng 'giảm RAM' là xin mẫu khác -> vẫn giữ máy có card rời đã giới thiệu", r[1]["results"][0]["ten_model"] == "MSI PE60", str(ten(r[1])))
+r = tro_chuyen(["laptop chơi game 14 triệu", "mấy con này không ưng lắm"], S_AI, [G14, {**G14, "may_khac": True}])
+check("khách không ưng -> AI báo mẫu khác thì đưa máy mới", len(r[1]["results"]) == 6 and not set(ten(r[0])) & set(ten(r[1])))
+
+llm._reset_learned()
+llm._client, calls = fake_client([Resp("Các máy dưới đây hợp với game", "length"), Resp("Các máy dưới đây hợp với game nhẹ.")])
+check("câu trả lời bị cắt giữa chừng -> gọi lại với nhiều token hơn", llm._call(S_GEM, msgs, 100).endswith("game nhẹ.")
+      and calls[1]["max_tokens"] == 2 * calls[0]["max_tokens"])
+llm._client, calls = fake_client([Resp("Giá 13.290.000đ. Hợp game nhẹ.\n- Dell 15, RAM", "length")])
+check("vẫn bị cắt -> bỏ câu dở, không gọi mãi", llm._call(S_GEM, msgs, 100) == "Giá 13.290.000đ. Hợp game nhẹ." and len(calls) == 2)
+seen = []
+llm._client, calls = fake_client([Resp("Xong.")], seen)
+llm.compose_answer("hỏi", {"loai": "tim_kiem", "ket_qua": []}, S_GEM)
+check("bước viết câu trả lời chỉ gọi lại 1 lần (AI treo thì dùng câu dựng sẵn, khách khỏi chờ lâu)", seen[0][0][3] == 1, str(seen))
+
 llm._client = _orig_client
 llm._reset_learned(); toi_uu.CACHE.clear()
 

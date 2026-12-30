@@ -102,7 +102,7 @@ def get_settings() -> Settings:
         db_path=db_path,
         max_message_chars=_int("MAX_MESSAGE_CHARS", 500),
         history_messages=_int("HISTORY_MESSAGES", 6),
-        llm_timeout=float(_int("LLM_TIMEOUT", 30)),
+        llm_timeout=float(_int("LLM_TIMEOUT", 15)),
         cors_origins=origins,
         debug=_bool(os.getenv("DEBUG", "0")),
         toi_uu=_bool(os.getenv("TOI_UU") or "1"),

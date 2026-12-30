@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import json
 import logging
+import re
 from functools import lru_cache
 
 from . import toi_uu, usage
@@ -126,12 +127,18 @@ def _friendly_error(exc: Exception) -> LLMError:
     return LLMError("Dịch vụ AI đang tạm thời không phản hồi. Vui lòng thử lại sau.")
 
 
+def _bo_cau_do(text: str) -> str:
+    """Đã cho thêm token mà vẫn bị cắt: bỏ câu viết dở ở cuối, giữ phần trọn vẹn."""
+    het_cau = [m.end() for m in re.finditer(r"[.!?:](?=\s)|\n", text)]
+    return text[:het_cau[-1]].rstrip() if het_cau else text
+
+
 def _token_key(kwargs: dict) -> str:
     return "max_tokens" if "max_tokens" in kwargs else "max_completion_tokens"
 
 
 def _call(settings: Settings, messages: list, max_out: int, schema: dict | None = None,
-          schema_name: str = "response", temperature: float = 0.0, step: str = "khac") -> str:
+          schema_name: str = "response", temperature: float = 0.0, step: str = "khac", retries: int = 9) -> str:
     provider = settings.llm_mode
     if not settings.llm_api_key:
         raise LLMError(f"Chưa cấu hình {'GEMINI_API_KEY' if provider == 'gemini' else 'OPENAI_API_KEY'} trên máy chủ.")
@@ -145,7 +152,7 @@ def _call(settings: Settings, messages: list, max_out: int, schema: dict | None 
         else:
             kwargs.pop(k, None)
     level = _LEARNED["fmt"].get(provider, 0) if schema else 0
-    client = _client(settings.llm_api_key, settings.llm_timeout, settings.llm_base_url, settings.llm_retries)
+    client = _client(settings.llm_api_key, settings.llm_timeout, settings.llm_base_url, min(retries, settings.llm_retries))
 
     bumped = False
     for attempt in range(1, 6):
@@ -183,7 +190,8 @@ def _call(settings: Settings, messages: list, max_out: int, schema: dict | None 
         usage.record(settings, step, resp.usage)
         choice = resp.choices[0]
         content = choice.message.content
-        if not content and getattr(choice, "finish_reason", None) == "length" and not bumped:
+        bi_cat = getattr(choice, "finish_reason", None) == "length"
+        if bi_cat and not bumped:
             bumped = True                       # hết token trước khi viết xong (mô hình dùng token để suy nghĩ)
             kwargs[_token_key(kwargs)] *= 2
             continue
@@ -192,7 +200,7 @@ def _call(settings: Settings, messages: list, max_out: int, schema: dict | None 
         _LEARNED["drop"][provider] = dropped    # chỉ nhớ khi đã gọi thành công
         if schema:
             _LEARNED["fmt"][provider] = level
-        return content
+        return _bo_cau_do(content) if bi_cat and not schema else content
     raise LLMError("Dịch vụ AI đang tạm thời không phản hồi. Vui lòng thử lại sau.")
 
 
@@ -238,7 +246,8 @@ def compose_answer(message: str, payload: dict, settings: Settings) -> str:
         f"{data}"
     )
     return _call(settings, [{"role": "system", "content": system}, {"role": "user", "content": user}],
-                 max_out=kt.max_ra_may, temperature=0.3, step="dien_dat").strip()
+                 max_out=kt.max_ra_may, temperature=0.3, step="dien_dat",
+                 retries=1).strip()          # lỗi nữa thì pipeline trả câu dựng sẵn, khách khỏi chờ lâu
 
 
 def compose_knowledge(message: str, hits: list, settings: Settings) -> str:

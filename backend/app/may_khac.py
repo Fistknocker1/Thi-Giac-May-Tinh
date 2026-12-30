@@ -58,9 +58,18 @@ def cap_nhat(cu: dict, rows: list[dict], it=None) -> dict:
     return {"da_xem": list(dict.fromkeys([*cu["da_xem"], *ten]))[-TOI_DA:], "bo_loc": bo_loc}
 
 
+_KHONG_UNG = re.compile(r"(?<!\w)(?:khác|nữa|thêm|ngoài|trừ|chê|(?:không|ko|hông|chưa)\s+(?:ưng|thích|ổn|hợp|muốn|vừa ý))(?!\w)", re.I)
+
+
+def _ai_noi_dung(it, message: str, bo_loc: dict | None) -> bool:
+    """AI bảo khách xin mẫu khác. Khách chỉ đổi điều kiện ('giảm RAM còn 8GB') thì không phải: máy cũ vẫn có thể hợp nhất."""
+    doi = bo_loc is not None and any(getattr(it, k) not in (v, None, []) for k, v in bo_loc.items() if k != "limit")
+    return bool(it.may_khac) and (not doi or bool(_KHONG_UNG.search(unicodedata.normalize("NFC", message))))
+
+
 def ap_dung(it, message: str, cu: dict, co_dieu_kien) -> bool:
     """Sửa ý định `it` cho đúng nghĩa 'mẫu khác'. Trả về True nếu câu này đúng là xin máy khác."""
-    if it.intent not in ("search", "clarify") or not cu["da_xem"] or not (it.may_khac or hoi_may_khac(message)):
+    if it.intent not in ("search", "clarify") or not cu["da_xem"] or not (hoi_may_khac(message) or _ai_noi_dung(it, message, cu["bo_loc"])):
         return False
     if any(k.lower() in message.lower() for k in it.model_keywords):
         return False                                   # khách tự gõ tên máy: đang hỏi về chính máy đó
